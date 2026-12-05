@@ -7,7 +7,7 @@
  * dual-DOM diffing in the CLI (--render).
  */
 
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import type { Browser, BrowserContext, Page } from 'playwright-core';
 
 export interface RenderOptions {
   /** Timeout in milliseconds for navigation and content extraction (default: 20000ms) */
@@ -40,6 +40,16 @@ export interface RenderResult {
  * 4. Default Chromium (if installed via playwright)
  */
 async function launchBrowser(options?: RenderOptions): Promise<{ browser: Browser; channelUsed: string }> {
+  const nodeMajor = Number(process.versions.node.split('.')[0] || 0);
+  if (nodeMajor < 20) {
+    throw new Error(
+      `Headless browser rendering requires Node.js >= 20 (detected v${process.versions.node}). Skip --render or upgrade Node.js.`
+    );
+  }
+
+  // Lazy-load playwright-core so importing the CLI on older Node versions never triggers bootstrap process.exit(1)
+  const { chromium } = await import('playwright-core');
+
   const launchArgs = [
     '--no-sandbox',
     '--disable-setuid-sandbox',
