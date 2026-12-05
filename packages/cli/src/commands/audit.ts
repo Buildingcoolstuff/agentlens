@@ -3,20 +3,81 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pc from 'picocolors';
 import { auditAndScore } from '@agentlens/core';
-import type { FactsConfig } from '@agentlens/schema';
+import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 import { generateSarifReport } from '../sarif.js';
 import { generateSvgBadge } from '../badge.js';
 import { renderHydratedDom } from '../render.js';
+import {
+  compareWithBaseline,
+  formatGitHubAnnotations,
+  generateGitHubSummaryMarkdown,
+  writeGitHubStepSummary,
+  type BaselineComparison,
+} from '../github.js';
 
 export interface AuditCommandOptions {
-  sarif?: boolean;
+  sarif?: boolean | string;
+  json?: boolean | string;
+  markdown?: boolean | string;
+  baseline?: string;
+  maxGapIncrease?: string | number;
   threshold?: string;
   badge?: boolean;
   render?: boolean;
+  commentMarker?: boolean;
+  commentKey?: string;
+  githubAnnotations?: boolean;
+  exitOnFail?: boolean;
 }
 
-export async function auditCommand(urlOrPath: string, options: AuditCommandOptions): Promise<void> {
-  const threshold = options.threshold ? parseInt(options.threshold, 10) : 80;
+export interface AuditCommandResult {
+  report: AgentLensReport;
+  passed: boolean;
+  comparison?: BaselineComparison;
+  markdown: string;
+  failureReasons: string[];
+}
+
+function resolveOutputPath(flagValue: boolean | string | undefined, defaultFileName: string): string | null {
+  if (!flagValue) return null;
+  const target = typeof flagValue === 'string' ? flagValue : defaultFileName;
+  return path.resolve(process.cwd(), target);
+}
+
+function loadBaselineReport(baselinePath: string): AgentLensReport | null {
+  const resolved = path.resolve(process.cwd(), baselinePath);
+  if (!fs.existsSync(resolved)) {
+    console.warn(pc.yellow(`  ⚠ Baseline report file not found: ${resolved}`));
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8')) as Partial<AgentLensReport>;
+    if (
+      typeof parsed.sFetch !== 'number' ||
+      typeof parsed.sRender !== 'number' ||
+      typeof parsed.blindnessGap !== 'number'
+    ) {
+      console.warn(pc.yellow(`  ⚠ Invalid baseline report format in: ${resolved}`));
+      return null;
+    }
+    return parsed as AgentLensReport;
+  } catch (err) {
+    console.warn(pc.yellow(`  ⚠ Failed to parse baseline report: ${String(err)}`));
+    return null;
+  }
+}
+
+export async function auditCommand(
+  urlOrPath: string,
+  options: AuditCommandOptions
+): Promise<AuditCommandResult> {
+  const parsedThreshold = options.threshold !== undefined ? parseInt(options.threshold, 10) : 80;
+  const threshold = Number.isNaN(parsedThreshold) ? 80 : parsedThreshold;
+
+  const parsedMaxGap =
+    options.maxGapIncrease !== undefined ? Number(options.maxGapIncrease) : 10;
+  const maxGapIncrease = Number.isNaN(parsedMaxGap) ? 10 : parsedMaxGap;
 
   console.log(pc.bold(pc.cyan(`\n🔍 AgentLens — Auditing Target: ${pc.underline(urlOrPath)}\n`)));
 
@@ -88,12 +149,14 @@ export async function auditCommand(urlOrPath: string, options: AuditCommandOptio
   // Headless Browser Rendering (Dual-DOM Mode)
   let hydratedHtml = rawHtml;
   let renderInfo: string | null = null;
+  let renderedVia: string | null = null;
 
   if (options.render) {
     console.log(pc.cyan('  🌐 Launching headless browser to capture hydrated DOM...'));
     const renderResult = await renderHydratedDom(targetUrl);
     if (renderResult.success && renderResult.html) {
       hydratedHtml = renderResult.html;
+      renderedVia = renderResult.renderedVia;
       renderInfo = `${renderResult.renderedVia} (${renderResult.durationMs}ms, ${hydratedHtml.length} bytes)`;
       console.log(pc.gray(`  ✔ Hydrated DOM captured via ${renderInfo}`));
     } else {
@@ -102,15 +165,24 @@ export async function auditCommand(urlOrPath: string, options: AuditCommandOptio
     }
   }
 
-  // Load local facts.config.json if in same directory
+  // Load facts.config.json next to local HTML file first, then project root
   let ncsConfig: FactsConfig['ncs'] | undefined;
-  const localConfigPath = path.join(process.cwd(), 'facts.config.json');
-  if (fs.existsSync(localConfigPath)) {
-    try {
-      const cfg = JSON.parse(fs.readFileSync(localConfigPath, 'utf8')) as FactsConfig;
-      if (cfg.ncs) ncsConfig = cfg.ncs;
-    } catch {
-      // ignore
+  const candidateConfigs = isLocalFile
+    ? [path.join(path.dirname(localFilePath), 'facts.config.json'), path.join(process.cwd(), 'facts.config.json')]
+    : [path.join(process.cwd(), 'facts.config.json')];
+
+  for (const configPath of candidateConfigs) {
+    if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
+      try {
+        const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FactsConfig;
+        if (cfg.ncs) {
+          ncsConfig = cfg.ncs;
+          console.log(pc.gray(`  Loaded NCS boundaries from: ${path.relative(process.cwd(), configPath) || 'facts.config.json'}`));
+          break;
+        }
+      } catch {
+        // ignore invalid config
+      }
     }
   }
 
@@ -122,6 +194,15 @@ export async function auditCommand(urlOrPath: string, options: AuditCommandOptio
     robotsTxt,
     ncsConfig,
   });
+
+  // Baseline comparison if --baseline provided
+  let comparison: BaselineComparison | undefined;
+  if (options.baseline) {
+    const baselineReport = loadBaselineReport(options.baseline);
+    if (baselineReport) {
+      comparison = compareWithBaseline(report, baselineReport, maxGapIncrease);
+    }
+  }
 
   // Print Header Scores
   const fetchBadge =
@@ -146,6 +227,15 @@ export async function auditCommand(urlOrPath: string, options: AuditCommandOptio
   console.log(`  ${fetchBadge}  ${renderBadge}  [ ${gapBadge} ]`);
   if (renderInfo) {
     console.log(pc.gray(`  Mode: Dual-DOM Headless Render [${renderInfo}]`));
+  }
+  if (comparison) {
+    const deltaSign = comparison.sFetchDelta > 0 ? '+' : '';
+    const gapSign = comparison.blindnessGapDelta > 0 ? '+' : '';
+    console.log(
+      pc.gray(
+        `  Baseline Diff: S_fetch ${deltaSign}${comparison.sFetchDelta} pts | Blindness Gap ${gapSign}${comparison.blindnessGapDelta} pts (limit: +${comparison.maxGapIncrease} pts)`
+      )
+    );
   }
   console.log('');
 
@@ -196,26 +286,97 @@ export async function auditCommand(urlOrPath: string, options: AuditCommandOptio
     console.log(pc.bold(pc.red(`\n🛑 Hard Gates Triggered: ${report.hardGatesTriggered.join(', ')}`)));
   }
 
-  // Generate SVG Badge
-  const svgBadge = generateSvgBadge(report.sFetch);
-  fs.writeFileSync(path.join(process.cwd(), 'agentlens-badge.svg'), svgBadge, 'utf8');
-  console.log(pc.gray(`\n✔ Dynamic SVG README badge saved to: agentlens-badge.svg`));
+  // Build GitHub Flavored Markdown Summary (used for --markdown and GITHUB_STEP_SUMMARY)
+  const markdown = generateGitHubSummaryMarkdown(report, {
+    threshold,
+    baseline: comparison,
+    renderMode: renderedVia,
+    includeCommentMarker: Boolean(options.commentMarker),
+    commentKey: options.commentKey,
+  });
+
+  // Export JSON Report if requested
+  const jsonOutputPath = resolveOutputPath(options.json, 'agentlens-report.json');
+  if (jsonOutputPath) {
+    fs.mkdirSync(path.dirname(jsonOutputPath), { recursive: true });
+    fs.writeFileSync(jsonOutputPath, JSON.stringify(report, null, 2), 'utf8');
+    console.log(pc.green(`\n✔ JSON audit report exported to: ${jsonOutputPath}`));
+  }
+
+  // Export Markdown Summary if requested
+  const markdownOutputPath = resolveOutputPath(options.markdown, 'agentlens-summary.md');
+  if (markdownOutputPath) {
+    fs.mkdirSync(path.dirname(markdownOutputPath), { recursive: true });
+    fs.writeFileSync(markdownOutputPath, markdown, 'utf8');
+    console.log(pc.green(`✔ Markdown summary exported to: ${markdownOutputPath}`));
+  }
+
+  // Generate SVG Badge unless --no-badge
+  if (options.badge !== false) {
+    const svgBadge = generateSvgBadge(report.sFetch);
+    fs.writeFileSync(path.join(process.cwd(), 'agentlens-badge.svg'), svgBadge, 'utf8');
+    console.log(pc.gray(`\n✔ Dynamic SVG README badge saved to: agentlens-badge.svg`));
+  }
 
   // SARIF Output
-  if (options.sarif) {
+  const sarifOutputPath = resolveOutputPath(options.sarif, 'agentlens.sarif');
+  if (sarifOutputPath) {
     const sarif = generateSarifReport(report);
-    const sarifPath = path.join(process.cwd(), 'agentlens.sarif');
-    fs.writeFileSync(sarifPath, JSON.stringify(sarif, null, 2), 'utf8');
-    console.log(pc.green(`✔ GitHub Actions SARIF log exported to: ${sarifPath}`));
+    fs.mkdirSync(path.dirname(sarifOutputPath), { recursive: true });
+    fs.writeFileSync(sarifOutputPath, JSON.stringify(sarif, null, 2), 'utf8');
+    console.log(pc.green(`✔ GitHub Actions SARIF log exported to: ${sarifOutputPath}`));
+  }
+
+  // GitHub Step Summary (Issue #6)
+  if (writeGitHubStepSummary(markdown)) {
+    console.log(pc.green('✔ GitHub Actions Step Summary updated ($GITHUB_STEP_SUMMARY).'));
+  }
+
+  // GitHub Workflow Annotations (Issue #6)
+  const shouldEmitAnnotations =
+    options.githubAnnotations !== false && process.env.GITHUB_ACTIONS === 'true';
+  if (shouldEmitAnnotations) {
+    const annotations = formatGitHubAnnotations(report, { comparison });
+    for (const line of annotations) {
+      console.log(line);
+    }
   }
 
   console.log('\n' + '─'.repeat(64));
 
-  // Check CI Fail threshold
-  if (report.sFetch < threshold || report.hardGatesTriggered.length > 0) {
-    console.error(pc.red(`✖ CI Audit FAILED: S_fetch (${report.sFetch}) is below required threshold (${threshold}).\n`));
-    process.exit(1);
+  // Evaluate CI pass/fail gates
+  const failureReasons: string[] = [];
+  if (report.sFetch < threshold) {
+    failureReasons.push(`S_fetch (${report.sFetch}) is below required threshold (${threshold}).`);
+  }
+  if (report.hardGatesTriggered.length > 0) {
+    failureReasons.push(`Hard gates triggered: ${report.hardGatesTriggered.join(', ')}.`);
+  }
+  if (comparison?.exceededGapRegression) {
+    failureReasons.push(
+      `Crawler Blindness Gap increased by +${comparison.blindnessGapDelta} pts (max allowed: +${comparison.maxGapIncrease} pts).`
+    );
+  }
+
+  const passed = failureReasons.length === 0;
+
+  if (!passed) {
+    for (const reason of failureReasons) {
+      console.error(pc.red(`✖ CI Audit FAILED: ${reason}`));
+    }
+    console.error('');
+    if (options.exitOnFail !== false) {
+      process.exit(1);
+    }
   } else {
     console.log(pc.green(`✔ CI Audit PASSED: S_fetch (${report.sFetch}) meets threshold (${threshold}).\n`));
   }
+
+  return {
+    report,
+    passed,
+    comparison,
+    markdown,
+    failureReasons,
+  };
 }

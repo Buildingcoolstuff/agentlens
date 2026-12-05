@@ -6,6 +6,7 @@
  */
 
 import type { AgentLensReport, Deduction } from '@agentlens/schema';
+import { formatArtifactLocationUri } from './github.js';
 
 export interface SarifLog {
   $schema: string;
@@ -58,7 +59,11 @@ function mapSeverityToSarifLevel(sev: Deduction['severity']): 'error' | 'warning
   }
 }
 
-export function generateSarifReport(report: AgentLensReport): SarifLog {
+export function generateSarifReport(
+  report: AgentLensReport,
+  options?: { cwd?: string }
+): SarifLog {
+  const artifactUri = formatArtifactLocationUri(report.targetUrl, options?.cwd);
   const rulesMap = new Map<string, { id: string; title: string; exactFix: string; level: 'error' | 'warning' | 'note' }>();
 
   for (const d of report.deductions) {
@@ -92,7 +97,7 @@ export function generateSarifReport(report: AgentLensReport): SarifLog {
     locations: [
       {
         physicalLocation: {
-          artifactLocation: { uri: report.targetUrl },
+          artifactLocation: { uri: artifactUri },
         },
       },
     ],
