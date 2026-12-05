@@ -3,7 +3,7 @@ import { Command } from 'commander';
 import { getAsciiBanner } from './banner.js';
 import { initCommand, type InitCommandOptions } from './commands/init.js';
 import { compileCommand } from './commands/compile.js';
-import { auditCommand } from './commands/audit.js';
+import { auditCommand, type AuditCommandOptions } from './commands/audit.js';
 
 const program = new Command();
 
@@ -34,12 +34,19 @@ program
 
 program
   .command('audit <url>')
-  .description('Audit a URL for AI crawler readiness, render parity, and negative constraint integrity')
-  .option('--sarif', 'Emit GitHub Actions SARIF v2.1.0 log')
+  .description('Audit a URL or HTML file for AI crawler readiness, render parity, and negative constraint integrity')
+  .option('--sarif [path]', 'Emit GitHub Actions SARIF v2.1.0 log (default: agentlens.sarif)')
+  .option('--json [path]', 'Export structured AgentLensReport JSON (default: agentlens-report.json)')
+  .option('--markdown [path]', 'Export GitHub Flavored Markdown report (default: agentlens-summary.md)')
+  .option('--baseline <path>', 'Compare against a baseline AgentLensReport JSON for delta & regression checks')
+  .option('--max-gap-increase <points>', 'Maximum allowed Blindness Gap increase vs baseline before failing (default: 10)', '10')
   .option('--threshold <score>', 'Minimum S_fetch score required for CI exit 0 (default: 80)', '80')
-  .option('--badge', 'Generate dynamic SVG shield badge', true)
+  .option('--no-badge', 'Skip writing dynamic agentlens-badge.svg file')
   .option('--render', 'Launch headless browser to capture hydrated DOM and evaluate true blindness gap', false)
-  .action(async (url: string, opts: { sarif?: boolean; threshold?: string; badge?: boolean; render?: boolean }) => {
+  .option('--comment-marker', 'Include sticky PR comment HTML marker in generated Markdown summary', false)
+  .option('--comment-key <key>', 'Optional unique identifier appended to sticky PR comment marker')
+  .option('--no-github-annotations', 'Disable GitHub Actions ::error/::warning workflow annotations')
+  .action(async (url: string, opts: AuditCommandOptions) => {
     await auditCommand(url, opts);
   });
 

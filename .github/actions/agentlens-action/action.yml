@@ -1,0 +1,160 @@
+name: 'AgentLens GEO & AI Readiness Audit'
+description: 'Deterministic 7-pillar GEO audit, Dual-DOM hydration diffing, sticky PR scorecard comments, and SARIF code scanning.'
+author: 'AgentLens Maintainers'
+
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  url:
+    description: 'Live or preview deployment URL to audit (e.g. https://staging.example.com).'
+    required: false
+    default: ''
+  file:
+    description: 'Local HTML file path to audit (e.g. ./dist/index.html).'
+    required: false
+    default: ''
+  threshold:
+    description: 'Minimum S_fetch score (0-100) required for CI exit code 0.'
+    required: false
+    default: '80'
+  max-gap-increase:
+    description: 'Maximum allowed Blindness Gap increase (points) compared to baseline before failing CI.'
+    required: false
+    default: '10'
+  render:
+    description: 'Enable headless Chromium Dual-DOM rendering (--render) to detect CSR ghost elements.'
+    required: false
+    default: 'false'
+  comment-on-pr:
+    description: 'Post or update a sticky score comparison comment on the Pull Request.'
+    required: false
+    default: 'true'
+  upload-sarif:
+    description: 'Upload generated agentlens.sarif results to GitHub Security Code Scanning.'
+    required: false
+    default: 'true'
+  sarif:
+    description: 'Generate SARIF v2.1.0 report output.'
+    required: false
+    default: 'true'
+  baseline-file:
+    description: 'Optional path to a baseline agentlens-report.json file from the base branch.'
+    required: false
+    default: ''
+  baseline-url:
+    description: 'Optional baseline/production URL to compare against the PR preview URL.'
+    required: false
+    default: ''
+  compare-base:
+    description: 'Automatically compare local HTML files against origin/<base_ref> on Pull Requests.'
+    required: false
+    default: 'true'
+  working-directory:
+    description: 'Working directory containing facts.config.json and target files.'
+    required: false
+    default: '.'
+  comment-key:
+    description: 'Optional unique marker suffix when running multiple AgentLens audit jobs on one PR.'
+    required: false
+    default: ''
+  badge:
+    description: 'Write dynamic agentlens-badge.svg into the working directory.'
+    required: false
+    default: 'false'
+  agentlens-version:
+    description: 'AgentLens CLI npm version/tag when executed outside this monorepo.'
+    required: false
+    default: 'latest'
+  cli-path:
+    description: 'Optional explicit path to the AgentLens CLI entrypoint (auto-detects local workspace build).'
+    required: false
+    default: ''
+
+outputs:
+  s-fetch:
+    description: 'S_fetch score (0-100): non-rendering AI crawler readiness.'
+    value: ${{ steps.audit.outputs.s-fetch }}
+  s-render:
+    description: 'S_render score (0-100): hydrated browser readiness.'
+    value: ${{ steps.audit.outputs.s-render }}
+  blindness-gap:
+    description: 'Crawler Blindness Gap (S_render - S_fetch).'
+    value: ${{ steps.audit.outputs.blindness-gap }}
+  status:
+    description: 'Overall CI gate status (pass or fail).'
+    value: ${{ steps.audit.outputs.status }}
+  sarif-file:
+    description: 'Path to generated SARIF v2.1.0 file.'
+    value: ${{ steps.audit.outputs.sarif-file }}
+  report-file:
+    description: 'Path to generated JSON AgentLensReport file.'
+    value: ${{ steps.audit.outputs.report-file }}
+  markdown-file:
+    description: 'Path to generated GitHub Flavored Markdown summary file.'
+    value: ${{ steps.audit.outputs.markdown-file }}
+  baseline-s-fetch:
+    description: 'Baseline S_fetch score when baseline comparison ran.'
+    value: ${{ steps.audit.outputs.baseline-s-fetch }}
+  gap-delta:
+    description: 'Change in Blindness Gap relative to baseline.'
+    value: ${{ steps.audit.outputs.gap-delta }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run AgentLens Audit
+      id: audit
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_FILE: ${{ inputs.file }}
+        INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_MAX_GAP_INCREASE: ${{ inputs.max-gap-increase }}
+        INPUT_RENDER: ${{ inputs.render }}
+        INPUT_SARIF: ${{ inputs.sarif }}
+        INPUT_BASELINE_FILE: ${{ inputs.baseline-file }}
+        INPUT_BASELINE_URL: ${{ inputs.baseline-url }}
+        INPUT_COMPARE_BASE: ${{ inputs.compare-base }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_COMMENT_KEY: ${{ inputs.comment-key }}
+        INPUT_BADGE: ${{ inputs.badge }}
+        INPUT_AGENTLENS_VERSION: ${{ inputs.agentlens-version }}
+        INPUT_CLI_PATH: ${{ inputs.cli-path }}
+        INPUT_DEFER_FAIL: 'true'
+      run: node "$GITHUB_ACTION_PATH/run.mjs"
+
+    - name: Post or Update Sticky PR Comment
+      if: ${{ always() && inputs.comment-on-pr == 'true' && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && steps.audit.outputs.markdown-file != '' }}
+      uses: actions/github-script@v7
+      env:
+        AGENTLENS_COMMENT_SCRIPT: ${{ github.action_path }}/comment.mjs
+        AGENTLENS_MARKDOWN_FILE: ${{ steps.audit.outputs.markdown-file }}
+        AGENTLENS_COMMENT_KEY: ${{ inputs.comment-key }}
+      with:
+        script: |
+          const { pathToFileURL } = require('node:url');
+          const mod = await import(pathToFileURL(process.env.AGENTLENS_COMMENT_SCRIPT).href);
+          await mod.upsertStickyPrComment({
+            github,
+            context,
+            core,
+            markdownPath: process.env.AGENTLENS_MARKDOWN_FILE,
+            commentKey: process.env.AGENTLENS_COMMENT_KEY || '',
+          });
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ always() && inputs.upload-sarif == 'true' && inputs.sarif == 'true' && steps.audit.outputs.sarif-file != '' }}
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.audit.outputs.sarif-file }}
+        category: agentlens-geo
+
+    - name: Enforce AgentLens Quality Gate
+      if: ${{ steps.audit.outputs.exit-code != '0' }}
+      shell: bash
+      run: |
+        echo "::error title=AgentLens Quality Gate Failed::AgentLens audit failed quality gate checks (exit code ${{ steps.audit.outputs.exit-code }}). Inspect the Step Summary or PR comment for exact remediation fixes."
+        exit 1

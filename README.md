@@ -124,16 +124,27 @@ Emits:
 - `snippets/agentlens-facts.liquid` (Shopify)
 - `agentlens-facts.php` (WordPress)
 
-### 3. CI Audit & GitHub SARIF
-Audit your staging URL or local build artifact in GitHub Actions or locally:
-```bash
-# Audit a live URL
-npx agentlens audit https://yourwebsite.com --threshold 80 --sarif
-
-# Audit a local HTML build artifact
-npx agentlens audit ./dist/index.html --threshold 80
+### 3. CI Audit, GitHub Action & SARIF
+Add AgentLens directly to GitHub Actions for sticky PR score diffs, step summaries, and Code Scanning annotations:
+```yaml
+- uses: Buildingcoolstuff/agentlens/.github/actions/agentlens-action@main
+  with:
+    file: ./dist/index.html # or url: https://staging.example.com
+    threshold: '80'
+    render: 'true'
+    comment-on-pr: 'true'
+    upload-sarif: 'true'
 ```
-Fails CI (`exit 1`) if $S_{\text{fetch}} < 80$, if any Negative Constraint is expired, or if visible parity fails. Emits `agentlens.sarif` for GitHub Code Scanning annotations.
+
+Or run the CLI directly in any CI pipeline:
+```bash
+# Audit a live URL with Dual-DOM headless Chromium
+npx agentlens audit https://yourwebsite.com --render --threshold 80 --sarif
+
+# Audit a local HTML build artifact with baseline regression check
+npx agentlens audit ./dist/index.html --threshold 80 --baseline ./base-report.json --max-gap-increase 10
+```
+Fails CI (`exit 1`) if $S_{\text{fetch}} < 80$, if any Negative Constraint is expired, if visible parity fails, or if Crawler Blindness Gap increases by more than 10 points. Emits `agentlens.sarif` for GitHub Code Scanning and rich Markdown into `$GITHUB_STEP_SUMMARY`.
 
 ---
 
