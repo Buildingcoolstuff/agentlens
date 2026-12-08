@@ -74,6 +74,8 @@ agentlens/
 │   ├── schema/        # @agentlens/schema - Zod schemas & types for facts.config.json, NCS v1, and Reports
 │   ├── core/          # @agentlens/core - Pure deterministic scoring, DOM diffing, RFC 9309 robots parser, NCS guard
 │   ├── runtime/       # @agentlens/runtime - < 5KB Zero-CLS AI Continuity Bar & WebMCP bridge
+│   ├── next/          # @agentlens/next - Next.js Webpack & Turbopack build-time plugin
+│   ├── vite/          # @agentlens/vite - Vite/Rollup plugin (Astro, Nuxt, SvelteKit, SPAs)
 │   ├── cli/           # agentlens - CLI compiler (`npx agentlens init | audit | compile | sarif`) + Wikidata resolver
 │   └── mcp/           # @agentlens/mcp - Local stdio Model Context Protocol server for Cursor, Windsurf, Claude Code
 ├── apps/
@@ -123,6 +125,26 @@ Emits:
 - `components/AgentFacts.astro` (Astro)
 - `snippets/agentlens-facts.liquid` (Shopify)
 - `agentlens-facts.php` (WordPress)
+
+### 2b. Zero-Config Framework Build Plugins (`@agentlens/next` & `@agentlens/vite`)
+Validate `facts.config.json`, fail builds on expired Negative Constraints (`reviewBy < now`), check bare-pronoun RAG fragmentation, and compile `llms.txt` + `brand-facts.json` automatically during builds:
+```ts
+// next.config.ts
+import { withAgentLens } from '@agentlens/next';
+export default withAgentLens({
+  failOnExpiredConstraints: true,
+  emitLlmsTxt: true,
+  strictPronounChecks: true,
+});
+```
+```ts
+// vite.config.ts (Vite, Astro, Nuxt, SvelteKit)
+import { defineConfig } from 'vite';
+import { agentlens } from '@agentlens/vite';
+export default defineConfig({
+  plugins: [agentlens({ failOnExpiredConstraints: true, emitLlmsTxt: true })],
+});
+```
 
 ### 3. CI Audit, GitHub Action & SARIF
 Add AgentLens directly to GitHub Actions for sticky PR score diffs, step summaries, and Code Scanning annotations:
