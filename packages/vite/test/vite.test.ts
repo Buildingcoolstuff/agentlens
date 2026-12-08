@@ -64,7 +64,7 @@ describe('@agentlens/vite — Vite/Rollup Build Plugin (Issue #36)', () => {
   it(
     'runs inside a genuine Vite production build, emits public + dist artifacts, and audits output HTML',
     async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentlens-vite-build-'));
+      const tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agentlens-vite-build-')));
       try {
         fs.writeFileSync(
           path.join(tmpDir, 'facts.config.json'),
@@ -127,7 +127,7 @@ describe('@agentlens/vite — Vite/Rollup Build Plugin (Issue #36)', () => {
   it(
     'aborts Vite production build when NCS constraints are expired',
     async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentlens-vite-expired-'));
+      const tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agentlens-vite-expired-')));
       try {
         fs.writeFileSync(
           path.join(tmpDir, 'facts.config.json'),
