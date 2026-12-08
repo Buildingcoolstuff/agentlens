@@ -130,6 +130,25 @@ export function splitSentences(text: string): string[] {
 }
 
 /**
+ * Finds sentences beginning with bare pronouns that break standalone RAG chunk clarity.
+ */
+export function findBarePronounSentences(
+  text: string
+): Array<{ sentence: string; pronoun: string }> {
+  const results: Array<{ sentence: string; pronoun: string }> = [];
+  for (const sentence of splitSentences(text)) {
+    const match = sentence.match(BARE_PRONOUN_STARTERS);
+    if (match && match[1]) {
+      results.push({
+        sentence: sentence.slice(0, 120),
+        pronoun: match[1],
+      });
+    }
+  }
+  return results;
+}
+
+/**
  * Extracts H1 text from HTML.
  */
 export function extractH1(html: string): string | null {
@@ -221,16 +240,10 @@ export function analyzeQuotability(html: string): QuotabilityAnalysis {
       : 1.0;
 
   // 4. Bare Pronoun Detection
-  const barePronounSentences: Array<{ sentence: string; pronoun: string }> = [];
-  for (const sentence of sentences) {
-    const match = sentence.match(BARE_PRONOUN_STARTERS);
-    if (match && match[1]) {
-      barePronounSentences.push({
-        sentence: sentence.slice(0, 100),
-        pronoun: match[1],
-      });
-    }
-  }
+  const barePronounSentences = findBarePronounSentences(fullText).map((item) => ({
+    sentence: item.sentence.slice(0, 100),
+    pronoun: item.pronoun,
+  }));
 
   // 5. Upper-Third Direct Answer Density Check
   // Looking for a self-contained 40-60 word definition block in the first 30%
