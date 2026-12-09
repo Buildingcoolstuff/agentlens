@@ -168,6 +168,25 @@ npx agentlens audit ./dist/index.html --threshold 80 --baseline ./base-report.js
 ```
 Fails CI (`exit 1`) if $S_{\text{fetch}} < 80$, if any Negative Constraint is expired, if visible parity fails, or if Crawler Blindness Gap increases by more than 10 points. Emits `agentlens.sarif` for GitHub Code Scanning and rich Markdown into `$GITHUB_STEP_SUMMARY`.
 
+### 4. Dynamic Edge Middleware & Telemetry-Free Analytics (`@agentlens/runtime`)
+Stream dynamic `/llms.txt`, `/llms-full.txt`, and AI crawler Markdown negotiation at the edge (**Cloudflare Workers**, **Vercel Edge**, **Next.js App Router**), plus track AI search arrivals cleanly without cookies or backend tracking:
+```ts
+// app/llms.txt/route.ts
+import { createLlmsRouteHandler } from '@agentlens/runtime/edge';
+import factsConfig from '@/facts.config.json';
+
+export const runtime = 'edge';
+export const GET = createLlmsRouteHandler({ config: factsConfig });
+```
+```ts
+// Client-side telemetry-free AI arrival hook (sessionStorage only)
+import { initAgentLensRuntime } from '@agentlens/runtime';
+initAgentLensRuntime({
+  onAiArrival: (event) => console.log('AI Arrival:', event.source, event.targetSection),
+});
+```
+Ready-to-copy templates are included in [examples/edge-templates](./examples/edge-templates).
+
 ---
 
 ## 🔌 IDE Model Context Protocol (MCP) Server

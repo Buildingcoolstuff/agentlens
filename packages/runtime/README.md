@@ -1,43 +1,40 @@
-# @agentlens/runtime
+# `@agentlens/runtime`
 
-> Ultra-lightweight Zero-CLS AI Continuity Bar & W3C WebMCP (`navigator.modelContext`) Browser Bridge.
+Ultra-lightweight (`≤ 5 KB` gzipped IIFE) Zero-CLS AI Continuity Bar, WebMCP browser bridge (`navigator.modelContext`), telemetry-free referrer analytics hook, and Edge `/llms.txt` content-negotiation runtime.
 
-[![npm version](https://img.shields.io/npm/v/@agentlens/runtime.svg?style=flat-square)](https://www.npmjs.com/package/@agentlens/runtime)
-[![Bundle Size](https://img.shields.io/badge/bundle%20size-%3C%204.1%20KB%20gzip-brightgreen?style=flat-square)](https://bundlephobia.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](https://opensource.org/licenses/MIT)
+## 1. Browser Runtime & Telemetry-Free AI Arrival Hook (Issue #9)
 
-## Overview
+```ts
+import { initAgentLensRuntime, getSessionArrivals } from '@agentlens/runtime';
 
-`@agentlens/runtime` is a zero-dependency, universal browser script that:
-1. **Detects AI-referred visitors**: 3-layer detection via UTM sources, text-fragment deep links (`#:~:text=`), and scroll-Y landing inference.
-2. **Mounts the Zero-CLS Floating Continuity Bar**: Shadow DOM-isolated widget verifying canonical entity claims, pricing, and negative boundaries without causing layout shifts (`contain: layout paint`).
-3. **Registers W3C WebMCP Client Tools**: Exposes `get_verified_brand_facts`, `check_product_compatibility`, and `get_live_offer` to browser agents via `navigator.modelContext` (Chrome 146+).
-
----
-
-## Installation & Usage
-
-### 1. Script Tag (Zero Build Setup)
-
-```html
-<script src="https://unpkg.com/@agentlens/runtime/dist/continuity.iife.js" async defer></script>
+initAgentLensRuntime({
+  onAiArrival: (event) => {
+    // Route into your own Plausible / PostHog / GA4 pipeline
+    // event: { source: 'chatgpt.com', layer: 1, targetSection: 'pricing', pathname, timestamp }
+    console.log('AI Search Arrival:', event);
+  },
+});
 ```
 
-### 2. npm / Bundler Setup
+All arrival events are recorded strictly in browser `sessionStorage` (`zero` cookies, `zero` third-party beacons).
 
-```bash
-pnpm add @agentlens/runtime
+## 2. Dynamic `/llms.txt` & Edge Content Negotiation (`@agentlens/runtime/edge`, Issue #39)
+
+### Next.js App Router (`app/llms.txt/route.ts`)
+
+```ts
+import { createLlmsRouteHandler } from '@agentlens/runtime/edge';
+import factsConfig from '@/facts.config.json';
+
+export const runtime = 'edge';
+export const GET = createLlmsRouteHandler({ config: factsConfig });
 ```
 
-```typescript
-import { initAgentLensRuntime } from '@agentlens/runtime';
+### Cloudflare Workers
 
-// Initializes WebMCP bridge, AI intent detection, and continuity overlay
-initAgentLensRuntime();
+```ts
+import { createCloudflareWorkerHandler } from '@agentlens/runtime/edge';
+import factsConfig from './facts.config.json';
+
+export default createCloudflareWorkerHandler({ config: factsConfig });
 ```
-
----
-
-## License
-
-MIT © AgentLens Maintainers

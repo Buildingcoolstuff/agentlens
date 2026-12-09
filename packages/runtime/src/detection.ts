@@ -10,6 +10,17 @@ export interface AiArrivalContext {
   targetHeading: string | null;
 }
 
+export interface AiArrivalEvent {
+  source: string | null;
+  layer: 1 | 2 | 3 | null;
+  targetSection: string | null;
+  targetHeading: string | null;
+  pathname: string;
+  timestamp: string;
+}
+
+export const SESSION_ARRIVAL_STORAGE_KEY = 'agentlens:ai_arrivals';
+
 const AI_DOMAINS = [
   'chatgpt.com',
   'openai.com',
@@ -86,14 +97,13 @@ export function detectLandingInference(): {
   const hasTextDirective = hash.includes(':~:text=');
   const hasInitialScroll = window.scrollY > 8 || document.documentElement.scrollTop > 8;
 
-  if (!hasTextDirective && !hasInitialScroll) {
-    return { detected: false, targetSection: null, targetHeading: null };
-  }
-
-  // Probe element at upper-third viewport line
+  // Probe target element at upper-third viewport line when available
   const probeX = window.innerWidth / 2;
   const probeY = window.innerHeight * 0.33;
-  const el = document.elementFromPoint(probeX, probeY);
+  const el =
+    typeof document.elementFromPoint === 'function'
+      ? document.elementFromPoint(probeX, probeY)
+      : null;
 
   let targetSection: string | null = null;
   let targetHeading: string | null = null;
@@ -108,6 +118,38 @@ export function detectLandingInference(): {
     if (headingEl) {
       targetHeading = headingEl.textContent?.trim().slice(0, 60) || null;
     }
+  }
+
+  // Hash-anchor / declarative [data-agent-section] fallback for headless/DOM environments
+  if (!targetSection && hash && hash.startsWith('#') && !hash.includes(':~:text=') && !hash.includes('?')) {
+    const hashId = hash.slice(1).trim();
+    if (hashId) {
+      const anchored = document.getElementById(hashId);
+      const sectionFromHash =
+        anchored?.closest('[data-agent-section]') ||
+        document.querySelector(`[data-agent-section="${hashId.replace(/"/g, '\\"')}"]`);
+      if (sectionFromHash) {
+        targetSection = sectionFromHash.getAttribute('data-agent-section');
+      }
+    }
+  }
+
+  if (!targetSection) {
+    const firstSection = document.querySelector('[data-agent-section]');
+    if (firstSection) {
+      targetSection = firstSection.getAttribute('data-agent-section');
+    }
+  }
+
+  if (!targetHeading) {
+    const headingEl = document.querySelector('h1, h2, h3');
+    if (headingEl) {
+      targetHeading = headingEl.textContent?.trim().slice(0, 60) || null;
+    }
+  }
+
+  if (!hasTextDirective && !hasInitialScroll) {
+    return { detected: false, targetSection, targetHeading };
   }
 
   return {
@@ -182,4 +224,66 @@ export function analyzeArrival(): AiArrivalContext {
     targetSection: null,
     targetHeading: null,
   };
+}
+
+/**
+ * Creates a telemetry-free AI arrival payload for site-owner analytics callbacks.
+ */
+export function createAiArrivalEvent(
+  context: AiArrivalContext,
+  pathname: string = typeof window !== 'undefined' ? window.location.pathname : '/'
+): AiArrivalEvent {
+  return {
+    source: context.source,
+    layer: context.detectionLayer,
+    targetSection: context.targetSection,
+    targetHeading: context.targetHeading,
+    pathname,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/**
+ * Reads lightweight privacy-first AI arrival events recorded in sessionStorage only.
+ */
+export function getSessionArrivals(): AiArrivalEvent[] {
+  if (typeof window === 'undefined' || !window.sessionStorage) return [];
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_ARRIVAL_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AiArrivalEvent[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Appends an AI arrival event strictly to sessionStorage (zero cookies, zero network beacons).
+ */
+export function recordSessionArrival(
+  event: AiArrivalEvent,
+  maxEntries = 20
+): AiArrivalEvent[] {
+  if (typeof window === 'undefined' || !window.sessionStorage) return [];
+  try {
+    const existing = getSessionArrivals();
+    const updated = [...existing, event].slice(-maxEntries);
+    window.sessionStorage.setItem(SESSION_ARRIVAL_STORAGE_KEY, JSON.stringify(updated));
+    return updated;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Clears in-tab sessionStorage arrival history.
+ */
+export function clearSessionArrivals(): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) return;
+  try {
+    window.sessionStorage.removeItem(SESSION_ARRIVAL_STORAGE_KEY);
+  } catch {
+    // ignore storage access errors
+  }
 }

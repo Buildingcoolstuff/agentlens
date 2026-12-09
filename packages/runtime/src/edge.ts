@@ -1,0 +1,512 @@
+/**
+ * AgentLens Edge Middleware & Dynamic /llms.txt Content Negotiation (@agentlens/runtime/edge)
+ *
+ * Pure Web Standards implementation (Request, Response, Headers, ReadableStream).
+ * Zero Node.js built-ins: runs natively on Cloudflare Workers, Vercel Edge, Next.js Edge/App Router, Deno, and Bun.
+ */
+
+import {
+  generateJsonLdGraph,
+  generateLlmsTxt,
+  KNOWN_AI_BOTS,
+  type BotCategory,
+} from '@agentlens/core';
+import type { FactsConfig } from '@agentlens/schema';
+
+export type EdgeBotCategory = BotCategory | 'custom';
+
+export interface AiBotDetectionResult {
+  isAiBot: boolean;
+  botName: string | null;
+  category: EdgeBotCategory | null;
+  prefersMarkdown: boolean;
+  userAgent: string;
+}
+
+export interface DetectBotOptions {
+  /** Match AI search indexers such as OAI-SearchBot, Claude-SearchBot, PerplexityBot (default: true) */
+  includeSearchBots?: boolean;
+  /** Match real-time user-action fetchers such as ChatGPT-User, Claude-User, Perplexity-User (default: true) */
+  includeUserFetchers?: boolean;
+  /** Match foundational training bots such as GPTBot, ClaudeBot, CCBot (default: false) */
+  includeTrainingBots?: boolean;
+  /** Additional custom user-agent substrings to treat as AI bots */
+  customBots?: string[];
+}
+
+export interface EdgeResolverContext {
+  request: Request;
+  url: URL;
+  pathname: string;
+  full: boolean;
+  bot: AiBotDetectionResult;
+}
+
+export type LlmsContentSource = string | FactsConfig | ReadableStream<Uint8Array>;
+
+export interface LlmsRouteHandlerOptions {
+  /** Static FactsConfig or async resolver returning FactsConfig */
+  config?: FactsConfig | ((ctx: EdgeResolverContext) => Promise<FactsConfig> | FactsConfig);
+  /** Pre-compiled llms.txt string or async content/stream resolver */
+  llmsTxt?:
+    | string
+    | ((ctx: EdgeResolverContext) => Promise<LlmsContentSource> | LlmsContentSource);
+  /** Optional dynamic catalog/documentation sections appended when serving /llms-full.txt or extra routes */
+  extraSections?:
+    | string
+    | ((ctx: EdgeResolverContext) => Promise<string | undefined> | string | undefined);
+  /** Serve expanded /llms-full.txt output (includes canonical JSON-LD graph & extra sections; default: false) */
+  full?: boolean;
+  /** Deterministic verification timestamp override */
+  timestamp?: string;
+  /** Content-Type response header (default: text/markdown; charset=utf-8) */
+  contentType?: string;
+  /** Cache-Control header (default: public, max-age=300, s-maxage=3600, stale-while-revalidate=86400) */
+  cacheControl?: string;
+  /** Stream chunk size in bytes when chunking string payloads (default: 16384) */
+  chunkSize?: number;
+}
+
+export interface AgentLensEdgeMiddlewareOptions extends LlmsRouteHandlerOptions {
+  /** Negotiate markdown response when an AI crawler hits arbitrary HTML routes (default: true) */
+  negotiateOnAiBot?: boolean;
+  /** Also negotiate when HTTP Accept header explicitly prioritizes text/markdown (default: true) */
+  negotiateOnAcceptMarkdown?: boolean;
+  /** Bot classification rules */
+  botDetection?: DetectBotOptions;
+  /** Optional per-route markdown generator for negotiated AI crawler page requests */
+  resolvePageMarkdown?: (
+    ctx: EdgeResolverContext
+  ) => Promise<LlmsContentSource | null | undefined> | LlmsContentSource | null | undefined;
+  /** Explicit URL pathnames handled for llms endpoints */
+  paths?: {
+    llmsTxt?: string;
+    llmsFullTxt?: string;
+    brandFacts?: string;
+  };
+}
+
+const DEFAULT_CACHE_CONTROL =
+  'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
+
+// Match longest bot token first so specific agents (e.g. google-extended, claude-searchbot) take precedence
+const SORTED_BOT_ENTRIES = Object.entries(KNOWN_AI_BOTS).sort(
+  ([a], [b]) => b.length - a.length
+);
+
+function readHeaders(
+  input: Request | Headers | string | null | undefined
+): { userAgent: string; accept: string } {
+  if (!input) {
+    return { userAgent: '', accept: '' };
+  }
+  if (typeof input === 'string') {
+    return { userAgent: input, accept: '' };
+  }
+  if (input instanceof Headers) {
+    return {
+      userAgent: input.get('user-agent') ?? '',
+      accept: input.get('accept') ?? '',
+    };
+  }
+  return {
+    userAgent: input.headers.get('user-agent') ?? '',
+    accept: input.headers.get('accept') ?? '',
+  };
+}
+
+function acceptsMarkdownOverHtml(acceptHeader: string): boolean {
+  if (!acceptHeader) return false;
+  const lower = acceptHeader.toLowerCase();
+  if (!lower.includes('text/markdown')) return false;
+  if (!lower.includes('text/html')) return true;
+  return lower.indexOf('text/markdown') < lower.indexOf('text/html');
+}
+
+/**
+ * Deterministically inspects User-Agent and Accept headers for AI crawler negotiation.
+ */
+export function detectAiBotRequest(
+  input: Request | Headers | string | null | undefined,
+  options: DetectBotOptions = {}
+): AiBotDetectionResult {
+  const { userAgent, accept } = readHeaders(input);
+  const lowerUa = userAgent.toLowerCase();
+  const includeSearchBots = options.includeSearchBots ?? true;
+  const includeUserFetchers = options.includeUserFetchers ?? true;
+  const includeTrainingBots = options.includeTrainingBots ?? false;
+
+  if (options.customBots) {
+    for (const token of options.customBots) {
+      if (token && lowerUa.includes(token.toLowerCase())) {
+        return {
+          isAiBot: true,
+          botName: token,
+          category: 'custom',
+          prefersMarkdown: true,
+          userAgent,
+        };
+      }
+    }
+  }
+
+  for (const [token, info] of SORTED_BOT_ENTRIES) {
+    if (!lowerUa.includes(token)) continue;
+
+    const categoryEnabled =
+      (info.category === 'search' && includeSearchBots) ||
+      (info.category === 'user-action' && includeUserFetchers) ||
+      (info.category === 'training' && includeTrainingBots);
+
+    if (categoryEnabled) {
+      return {
+        isAiBot: true,
+        botName: info.name,
+        category: info.category,
+        prefersMarkdown: true,
+        userAgent,
+      };
+    }
+
+    return {
+      isAiBot: false,
+      botName: info.name,
+      category: info.category,
+      prefersMarkdown: acceptsMarkdownOverHtml(accept),
+      userAgent,
+    };
+  }
+
+  return {
+    isAiBot: false,
+    botName: null,
+    category: null,
+    prefersMarkdown: acceptsMarkdownOverHtml(accept),
+    userAgent,
+  };
+}
+
+/**
+ * Synthesizes expanded /llms-full.txt content containing prioritized negative boundaries,
+ * offerings, optional dynamic appendices, and a canonical JSON-LD @graph block.
+ */
+export function buildLlmsFullTxt(
+  config: FactsConfig,
+  options: {
+    timestamp?: string;
+    extraSections?: string;
+    includeJsonLd?: boolean;
+  } = {}
+): string {
+  const timestamp = options.timestamp ?? new Date().toISOString();
+  const parts: string[] = [generateLlmsTxt(config, timestamp).trimEnd()];
+
+  if (options.extraSections && options.extraSections.trim().length > 0) {
+    parts.push('');
+    parts.push(options.extraSections.trim());
+  }
+
+  if (options.includeJsonLd !== false) {
+    const graph = generateJsonLdGraph(config, timestamp);
+    parts.push('');
+    parts.push('## Canonical JSON-LD Graph');
+    parts.push('```json');
+    parts.push(JSON.stringify(graph, null, 2));
+    parts.push('```');
+  }
+
+  parts.push('');
+  return parts.join('\n');
+}
+
+/**
+ * Streams a UTF-8 Markdown payload (or pass-through ReadableStream) as a standard Web Response.
+ */
+export function createLlmsStreamResponse(
+  source: string | ReadableStream<Uint8Array>,
+  options: {
+    status?: number;
+    headers?: HeadersInit;
+    chunkSize?: number;
+    contentType?: string;
+    cacheControl?: string;
+    botName?: string | null;
+    negotiated?: boolean;
+  } = {}
+): Response {
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type')) {
+    headers.set('Content-Type', options.contentType ?? 'text/markdown; charset=utf-8');
+  }
+  if (!headers.has('Cache-Control')) {
+    headers.set('Cache-Control', options.cacheControl ?? DEFAULT_CACHE_CONTROL);
+  }
+  if (!headers.has('Vary')) {
+    headers.set('Vary', 'User-Agent, Accept');
+  }
+  if (options.negotiated) {
+    headers.set('X-AgentLens-Negotiated', '1');
+  }
+  if (options.botName) {
+    headers.set('X-AgentLens-Bot', options.botName);
+  }
+
+  let bodyStream: ReadableStream<Uint8Array>;
+  if (typeof source === 'string') {
+    const encoded = new TextEncoder().encode(source);
+    const chunkSize = Math.max(256, options.chunkSize ?? 16384);
+    let offset = 0;
+
+    bodyStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (offset >= encoded.byteLength) {
+          controller.close();
+          return;
+        }
+        const nextEnd = Math.min(offset + chunkSize, encoded.byteLength);
+        controller.enqueue(encoded.subarray(offset, nextEnd));
+        offset = nextEnd;
+      },
+    });
+  } else {
+    bodyStream = source;
+  }
+
+  return new Response(bodyStream, {
+    status: options.status ?? 200,
+    headers,
+  });
+}
+
+async function resolveLlmsPayload(
+  options: LlmsRouteHandlerOptions,
+  ctx: EdgeResolverContext
+): Promise<string | ReadableStream<Uint8Array>> {
+  const timestamp = options.timestamp ?? new Date().toISOString();
+  const extra =
+    typeof options.extraSections === 'function'
+      ? await options.extraSections(ctx)
+      : options.extraSections;
+
+  if (options.llmsTxt !== undefined) {
+    const resolved =
+      typeof options.llmsTxt === 'function' ? await options.llmsTxt(ctx) : options.llmsTxt;
+
+    if (typeof resolved === 'string' || resolved instanceof ReadableStream) {
+      if (typeof resolved === 'string' && ctx.full && extra) {
+        return `${resolved.trimEnd()}\n\n${extra.trim()}\n`;
+      }
+      return resolved;
+    }
+
+    return ctx.full
+      ? buildLlmsFullTxt(resolved, { timestamp, extraSections: extra })
+      : generateLlmsTxt(resolved, timestamp);
+  }
+
+  if (options.config !== undefined) {
+    const resolvedConfig =
+      typeof options.config === 'function' ? await options.config(ctx) : options.config;
+    if (ctx.full) {
+      return buildLlmsFullTxt(resolvedConfig, { timestamp, extraSections: extra });
+    }
+    const base = generateLlmsTxt(resolvedConfig, timestamp);
+    return extra && extra.trim().length > 0 ? `${base.trimEnd()}\n\n${extra.trim()}\n` : base;
+  }
+
+  throw new Error(
+    '[AgentLens Edge] Either "config" or "llmsTxt" must be provided to generate /llms.txt content.'
+  );
+}
+
+/**
+ * Drop-in Next.js App Router / Web Standard Route Handler for `/llms.txt` and `/llms-full.txt`.
+ */
+export function createLlmsRouteHandler(
+  options: LlmsRouteHandlerOptions
+): (request: Request) => Promise<Response> {
+  return async (request: Request): Promise<Response> => {
+    const url = new URL(request.url);
+    const bot = detectAiBotRequest(request);
+    const full = options.full ?? url.pathname.endsWith('/llms-full.txt');
+
+    const ctx: EdgeResolverContext = {
+      request,
+      url,
+      pathname: url.pathname,
+      full,
+      bot,
+    };
+
+    const payload = await resolveLlmsPayload(options, ctx);
+    return createLlmsStreamResponse(payload, {
+      contentType: options.contentType,
+      cacheControl: options.cacheControl,
+      chunkSize: options.chunkSize,
+      botName: bot.botName,
+      negotiated: bot.isAiBot,
+    });
+  };
+}
+
+/**
+ * Drop-in Next.js App Router / Edge Route Handler for `/.well-known/brand-facts.json`.
+ */
+export function createBrandFactsRouteHandler(options: {
+  config: FactsConfig | ((ctx: EdgeResolverContext) => Promise<FactsConfig> | FactsConfig);
+  timestamp?: string;
+  cacheControl?: string;
+}): (request: Request) => Promise<Response> {
+  return async (request: Request): Promise<Response> => {
+    const url = new URL(request.url);
+    const bot = detectAiBotRequest(request);
+    const ctx: EdgeResolverContext = {
+      request,
+      url,
+      pathname: url.pathname,
+      full: false,
+      bot,
+    };
+
+    const config =
+      typeof options.config === 'function' ? await options.config(ctx) : options.config;
+    const payload = JSON.stringify(
+      {
+        ...config,
+        compiledAt: options.timestamp ?? new Date().toISOString(),
+      },
+      null,
+      2
+    );
+
+    return new Response(payload, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': options.cacheControl ?? DEFAULT_CACHE_CONTROL,
+        Vary: 'User-Agent, Accept',
+      },
+    });
+  };
+}
+
+/**
+ * Creates universal Edge Middleware returning a streamed Response for:
+ *  - `/llms.txt` & `/llms-full.txt`
+ *  - `/.well-known/brand-facts.json`
+ *  - AI Search Bots (`OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`, etc.) requesting HTML pages
+ * Returns `null` when a normal human browser requests a standard route so framework middleware continues cleanly.
+ */
+export function createAgentLensEdgeMiddleware(
+  options: AgentLensEdgeMiddlewareOptions
+): (request: Request) => Promise<Response | null> {
+  const llmsPath = options.paths?.llmsTxt ?? '/llms.txt';
+  const llmsFullPath = options.paths?.llmsFullTxt ?? '/llms-full.txt';
+  const brandFactsPath = options.paths?.brandFacts ?? '/.well-known/brand-facts.json';
+  const negotiateOnAiBot = options.negotiateOnAiBot ?? true;
+  const negotiateOnAcceptMarkdown = options.negotiateOnAcceptMarkdown ?? true;
+
+  return async (request: Request): Promise<Response | null> => {
+    const method = request.method.toUpperCase();
+    if (method !== 'GET' && method !== 'HEAD') {
+      return null;
+    }
+
+    const url = new URL(request.url);
+    const bot = detectAiBotRequest(request, options.botDetection);
+    const ctx: EdgeResolverContext = {
+      request,
+      url,
+      pathname: url.pathname,
+      full: options.full ?? url.pathname === llmsFullPath,
+      bot,
+    };
+
+    // 1. Dynamic /llms.txt or /llms-full.txt endpoint
+    if (url.pathname === llmsPath || url.pathname === llmsFullPath) {
+      const payload = await resolveLlmsPayload(options, ctx);
+      return createLlmsStreamResponse(payload, {
+        contentType: options.contentType,
+        cacheControl: options.cacheControl,
+        chunkSize: options.chunkSize,
+        botName: bot.botName,
+        negotiated: true,
+      });
+    }
+
+    // 2. Dynamic /.well-known/brand-facts.json endpoint
+    if (url.pathname === brandFactsPath && options.config) {
+      const handler = createBrandFactsRouteHandler({
+        config: options.config,
+        timestamp: options.timestamp,
+        cacheControl: options.cacheControl,
+      });
+      return handler(request);
+    }
+
+    // 3. Content Negotiation when AI Bot or explicit Accept: text/markdown hits page routes
+    const shouldNegotiate =
+      (negotiateOnAiBot && bot.isAiBot) ||
+      (negotiateOnAcceptMarkdown && bot.prefersMarkdown);
+
+    if (!shouldNegotiate) {
+      return null;
+    }
+
+    if (options.resolvePageMarkdown) {
+      const pageMarkdown = await options.resolvePageMarkdown(ctx);
+      if (pageMarkdown === null) {
+        return null;
+      }
+      if (pageMarkdown !== undefined) {
+        const rendered =
+          typeof pageMarkdown === 'string' || pageMarkdown instanceof ReadableStream
+            ? pageMarkdown
+            : generateLlmsTxt(pageMarkdown, options.timestamp ?? new Date().toISOString());
+        return createLlmsStreamResponse(rendered, {
+          contentType: options.contentType,
+          cacheControl: options.cacheControl,
+          chunkSize: options.chunkSize,
+          botName: bot.botName,
+          negotiated: true,
+        });
+      }
+    }
+
+    // Default fallback: stream /llms.txt summary to the AI crawler
+    if (options.config || options.llmsTxt) {
+      const payload = await resolveLlmsPayload(options, ctx);
+      return createLlmsStreamResponse(payload, {
+        contentType: options.contentType,
+        cacheControl: options.cacheControl,
+        chunkSize: options.chunkSize,
+        botName: bot.botName,
+        negotiated: true,
+      });
+    }
+
+    return null;
+  };
+}
+
+/**
+ * Drop-in Cloudflare Worker adapter delegating human traffic to origin fetch.
+ */
+export function createCloudflareWorkerHandler<Env = unknown>(
+  options: AgentLensEdgeMiddlewareOptions,
+  originFetch: (request: Request, env?: Env) => Promise<Response> = (req) => fetch(req)
+): {
+  fetch: (request: Request, env?: Env) => Promise<Response>;
+} {
+  const middleware = createAgentLensEdgeMiddleware(options);
+
+  return {
+    async fetch(request: Request, env?: Env): Promise<Response> {
+      const edgeResponse = await middleware(request);
+      if (edgeResponse) {
+        return edgeResponse;
+      }
+      return originFetch(request, env);
+    },
+  };
+}
