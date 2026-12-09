@@ -115,8 +115,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build runtime only
-        run: pnpm --filter @agentlens/runtime build
+      - name: Build runtime and workspace dependencies
+        run: pnpm --filter @agentlens/runtime... build
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
 
       - name: Check IIFE bundle size (must be ≤ 5 KB gzipped)
         run: |

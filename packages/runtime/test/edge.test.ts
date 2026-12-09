@@ -1,0 +1,217 @@
+import { describe, it, expect } from 'vitest';
+import type { FactsConfig } from '@agentlens/schema';
+import {
+  buildLlmsFullTxt,
+  createAgentLensEdgeMiddleware,
+  createBrandFactsRouteHandler,
+  createCloudflareWorkerHandler,
+  createLlmsRouteHandler,
+  createLlmsStreamResponse,
+  detectAiBotRequest,
+} from '../src/edge.js';
+
+const SAMPLE_CONFIG: FactsConfig = {
+  version: '1.0',
+  entity: {
+    id: 'https://garuda.shoes/#organization',
+    name: 'Garuda Athletics',
+    legalName: 'Garuda Athletics Inc.',
+    url: 'https://garuda.shoes',
+    logo: 'https://garuda.shoes/logo.png',
+    foundingDate: '2024-01-01',
+    countryOfOrigin: 'US',
+    sameAs: ['https://www.wikidata.org/entity/Q11000000'],
+  },
+  offerings: [
+    {
+      id: 'velocity-x9',
+      name: 'Garuda Velocity X9',
+      category: 'Footwear > Running',
+      price: 249,
+      priceCurrency: 'USD',
+      availability: 'InStock',
+      asOf: '2026-01-01',
+      quotableSummary:
+        'Garuda Velocity X9 is a carbon-plated marathon road racing shoe engineered for paved track competition, featuring a 40mm heel stack, weighing 198g, and priced at 249 USD with 8mm heel drop.',
+      specs: {
+        weight: '198g',
+        heelStack: '40mm',
+      },
+    },
+  ],
+  ncs: {
+    schemaVersion: 'ncs:v1',
+    constraints: [
+      {
+        id: 'nc-waterproof',
+        capability: 'waterproof',
+        value: false,
+        modality: 'cannot',
+        statement: 'No. Garuda Velocity X9 is not waterproof and must only be worn on dry roads.',
+        asOf: '2026-01-01',
+        reviewBy: '2028-12-31',
+        evidence: 'https://garuda.shoes/specs',
+        aliases: ['waterproof', 'wet weather'],
+      },
+    ],
+    closedWorld: [
+      {
+        class: 'Supported Running Surfaces',
+        exhaustive: true,
+        members: ['Paved Road', 'All-Weather Track'],
+        asOf: '2026-01-01',
+      },
+    ],
+  },
+  site: {
+    canonicalDomain: 'https://garuda.shoes',
+    defaultLocale: 'en-US',
+    robotsMode: 'permissive',
+  },
+};
+
+describe('@agentlens/runtime/edge — Dynamic /llms.txt & Edge Content Negotiation (Issue #39)', () => {
+  it('detects AI Search indexers, User fetchers, Training bots, and Accept headers accurately', () => {
+    const oai = detectAiBotRequest(
+      new Request('https://garuda.shoes/', {
+        headers: { 'User-Agent': 'Mozilla/5.0 AppleWebKit/537.36 (compatible; OAI-SearchBot/1.0)' },
+      })
+    );
+    expect(oai.isAiBot).toBe(true);
+    expect(oai.botName).toBe('OAI-SearchBot');
+    expect(oai.category).toBe('search');
+
+    const claude = detectAiBotRequest('Claude-SearchBot/1.0');
+    expect(claude.isAiBot).toBe(true);
+    expect(claude.botName).toBe('Claude-SearchBot');
+
+    const perplexity = detectAiBotRequest('PerplexityBot/1.0');
+    expect(perplexity.isAiBot).toBe(true);
+    expect(perplexity.botName).toBe('PerplexityBot');
+
+    const trainingDefault = detectAiBotRequest('GPTBot/1.2');
+    expect(trainingDefault.isAiBot).toBe(false);
+    expect(trainingDefault.category).toBe('training');
+
+    const trainingEnabled = detectAiBotRequest('GPTBot/1.2', { includeTrainingBots: true });
+    expect(trainingEnabled.isAiBot).toBe(true);
+
+    const acceptMd = detectAiBotRequest(
+      new Request('https://garuda.shoes/docs', {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 Chrome/131.0',
+          Accept: 'text/markdown, text/html;q=0.9',
+        },
+      })
+    );
+    expect(acceptMd.isAiBot).toBe(false);
+    expect(acceptMd.prefersMarkdown).toBe(true);
+  });
+
+  it('streams /llms.txt and expanded /llms-full.txt via Next.js Route Handler', async () => {
+    const getLlms = createLlmsRouteHandler({
+      config: SAMPLE_CONFIG,
+      timestamp: '2026-12-09T00:00:00.000Z',
+    });
+    const res = await getLlms(new Request('https://garuda.shoes/llms.txt'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('text/markdown');
+    expect(res.headers.get('Vary')).toContain('User-Agent');
+
+    const body = await res.text();
+    expect(body).toContain('# Garuda Athletics');
+    expect(body).toContain('## Boundaries & Negative Constraints (ncs:v1)');
+    expect(body).toContain('WATERPROOF');
+
+    const fullText = buildLlmsFullTxt(SAMPLE_CONFIG, {
+      timestamp: '2026-12-09T00:00:00.000Z',
+      extraSections: '## Dynamic Inventory\n- In stock: 14 units',
+    });
+    expect(fullText).toContain('## Canonical JSON-LD Graph');
+    expect(fullText).toContain('## Dynamic Inventory');
+
+    const getFull = createLlmsRouteHandler({
+      config: SAMPLE_CONFIG,
+      full: true,
+      chunkSize: 256,
+    });
+    const fullRes = await getFull(new Request('https://garuda.shoes/llms-full.txt'));
+    expect(await fullRes.text()).toContain('Canonical JSON-LD Graph');
+  });
+
+  it('serves /.well-known/brand-facts.json via Brand Facts Route Handler', async () => {
+    const getBrandFacts = createBrandFactsRouteHandler({
+      config: SAMPLE_CONFIG,
+      timestamp: '2026-12-09T00:00:00.000Z',
+    });
+    const res = await getBrandFacts(new Request('https://garuda.shoes/.well-known/brand-facts.json'));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('application/json');
+    const json = (await res.json()) as { entity: { name: string }; compiledAt: string };
+    expect(json.entity.name).toBe('Garuda Athletics');
+    expect(json.compiledAt).toBe('2026-12-09T00:00:00.000Z');
+  });
+
+  it('negotiates clean Markdown for AI crawlers and passes human browser requests through', async () => {
+    const middleware = createAgentLensEdgeMiddleware({
+      config: SAMPLE_CONFIG,
+      timestamp: '2026-12-09T00:00:00.000Z',
+      resolvePageMarkdown: ({ pathname, bot }) => {
+        if (pathname === '/products/velocity-x9') {
+          return `# Garuda Velocity X9\nServed cleanly to ${bot.botName || 'Markdown client'}`;
+        }
+        return undefined;
+      },
+    });
+
+    // 1. Human Chrome browser requesting product HTML -> returns null (passes to origin)
+    const humanRes = await middleware(
+      new Request('https://garuda.shoes/products/velocity-x9', {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132.0',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+      })
+    );
+    expect(humanRes).toBeNull();
+
+    // 2. OAI-SearchBot requesting product route -> receives dynamic Markdown negotiation
+    const botRes = await middleware(
+      new Request('https://garuda.shoes/products/velocity-x9', {
+        headers: {
+          'User-Agent': 'OAI-SearchBot/1.0',
+        },
+      })
+    );
+    expect(botRes).not.toBeNull();
+    expect(botRes?.headers.get('X-AgentLens-Negotiated')).toBe('1');
+    expect(botRes?.headers.get('X-AgentLens-Bot')).toBe('OAI-SearchBot');
+    expect(await botRes?.text()).toContain('Served cleanly to OAI-SearchBot');
+
+    // 3. Direct Cloudflare Worker adapter falls back to originFetch for humans
+    const worker = createCloudflareWorkerHandler(
+      { config: SAMPLE_CONFIG },
+      async () => new Response('<html>Origin HTML</html>', { status: 200 })
+    );
+    const cfHuman = await worker.fetch(
+      new Request('https://garuda.shoes/', {
+        headers: { 'User-Agent': 'Mozilla/5.0 Safari/605.1.15', Accept: 'text/html' },
+      })
+    );
+    expect(await cfHuman.text()).toBe('<html>Origin HTML</html>');
+
+    const cfBot = await worker.fetch(
+      new Request('https://garuda.shoes/', {
+        headers: { 'User-Agent': 'PerplexityBot/1.0' },
+      })
+    );
+    expect(cfBot.headers.get('X-AgentLens-Bot')).toBe('PerplexityBot');
+    expect(await cfBot.text()).toContain('## Boundaries & Negative Constraints (ncs:v1)');
+  });
+
+  it('streams multi-chunk UTF-8 text reliably', async () => {
+    const payload = 'Garuda Boundary Line\n'.repeat(100);
+    const res = createLlmsStreamResponse(payload, { chunkSize: 128 });
+    expect(await res.text()).toBe(payload);
+  });
+});

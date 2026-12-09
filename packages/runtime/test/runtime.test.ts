@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
+  clearSessionArrivals,
   detectExplicitReferrer,
+  escapeHtml,
   extractPageFacts,
+  getSessionArrivals,
+  initAgentLensRuntime,
   mountContinuityBar,
   registerWebMcpBridge,
-  escapeHtml,
+  type AiArrivalEvent,
 } from '../src/index.js';
 
 describe('@agentlens/runtime — AI Continuity & Arrival Detection', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+    clearSessionArrivals();
     // Reset window.__AGENTLENS_FACTS__
     delete (window as unknown as { __AGENTLENS_FACTS__?: unknown }).__AGENTLENS_FACTS__;
     window.location.href = 'https://example.com/';
@@ -102,5 +107,57 @@ describe('@agentlens/runtime — AI Continuity & Arrival Detection', () => {
     // Should not throw even if navigator.modelContext is undefined in happy-dom
     const registered = registerWebMcpBridge();
     expect(typeof registered).toBe('boolean');
+  });
+
+  it('fires telemetry-free onAiArrival hook and records session-only history (Issue #9)', () => {
+    document.body.innerHTML = `
+      <main>
+        <section id="pricing" data-agent-section="pricing">
+          <h2>Enterprise Pricing</h2>
+          <p>$199 USD</p>
+        </section>
+      </main>
+    `;
+
+    Object.defineProperty(window, 'location', {
+      value: new URL('https://example.com/pricing?utm_source=chatgpt.com#pricing'),
+      writable: true,
+      configurable: true,
+    });
+
+    const events: AiArrivalEvent[] = [];
+    const cleanup = initAgentLensRuntime({
+      mountBar: false,
+      onAiArrival: (evt) => events.push(evt),
+    });
+
+    expect(events.length).toBe(1);
+    expect(events[0]?.source).toBe('chatgpt.com');
+    expect(events[0]?.layer).toBe(1);
+    expect(events[0]?.targetSection).toBe('pricing');
+    expect(events[0]?.pathname).toBe('/pricing');
+
+    const stored = getSessionArrivals();
+    expect(stored.length).toBe(1);
+    expect(stored[0]?.source).toBe('chatgpt.com');
+    cleanup();
+  });
+
+  it('isolates exceptions thrown by custom onAiArrival analytics callbacks', () => {
+    Object.defineProperty(window, 'location', {
+      value: new URL('https://example.com/specs?utm_source=perplexity.ai'),
+      writable: true,
+      configurable: true,
+    });
+
+    expect(() =>
+      initAgentLensRuntime({
+        mountBar: false,
+        onAiArrival: () => {
+          throw new Error('Analytics provider unavailable');
+        },
+      })
+    ).not.toThrow();
+    expect(getSessionArrivals().length).toBe(1);
   });
 });

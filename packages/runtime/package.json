@@ -1,7 +1,7 @@
 {
   "name": "@agentlens/runtime",
   "version": "1.0.0",
-  "description": "Zero-CLS AI Continuity Bar & WebMCP (navigator.modelContext) browser bridge.",
+  "description": "Zero-CLS AI Continuity Bar, telemetry-free arrival hooks, WebMCP bridge, and Edge /llms.txt middleware.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
@@ -11,6 +11,11 @@
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
     },
+    "./edge": {
+      "types": "./dist/edge.d.ts",
+      "import": "./dist/edge.mjs",
+      "require": "./dist/edge.js"
+    },
     "./script": "./dist/continuity.iife.js"
   },
   "scripts": {
@@ -19,6 +24,10 @@
     "check-types": "tsc --noEmit",
     "test": "vitest run",
     "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@agentlens/core": "workspace:*",
+    "@agentlens/schema": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
