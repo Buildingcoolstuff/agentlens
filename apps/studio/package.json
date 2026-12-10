@@ -1,0 +1,35 @@
+{
+  "name": "@agentlens/studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-cost interactive AgentLens Web Studio & GEO Audit Playground (Cloudflare Pages / Edge).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rimraf dist"
+  },
+  "dependencies": {
+    "@agentlens/core": "workspace:*",
+    "@agentlens/schema": "workspace:*",
+    "lucide-react": "^0.475.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "happy-dom": "^17.4.7",
+    "postcss": "^8.5.2",
+    "rimraf": "^6.0.1",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

@@ -67,7 +67,7 @@ jobs:
           name: dist-packages
           path: |
             packages/*/dist
-            apps/extension/dist
+            apps/*/dist
           retention-days: 7
 
   # ─── Test ─────────────────────────────────────────────────────────────────

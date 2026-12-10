@@ -79,7 +79,8 @@ agentlens/
 │   ├── cli/           # agentlens - CLI compiler (`npx agentlens init | audit | compile | sarif`) + Wikidata resolver
 │   └── mcp/           # @agentlens/mcp - Local stdio Model Context Protocol server for Cursor, Windsurf, Claude Code
 ├── apps/
-│   └── extension/     # Chrome MV3 Extension (Popup + DevTools Panel + Visual Hydration Blindspot Overlay)
+│   ├── extension/     # Chrome MV3 Extension (Popup + DevTools Panel + Visual Hydration Blindspot Overlay)
+│   └── studio/        # Interactive Web Studio & Playground (Circular Dials, Dual-DOM Diff, OG Permalinks)
 └── examples/
     └── garuda-storefront/ # Testbed site with intentional CSR traps, streaming fallbacks, and puffery
 ```
