@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { describe, it, expect } from 'vitest';
+import React from 'react';
+import { act } from 'react-dom/test-utils';
+import { createRoot } from 'react-dom/client';
+import { FactsConfigSchema } from '@agentlens/schema';
+import {
+  buildOgImagePath,
+  buildPermalinkPath,
+  extractSuspenseMarkers,
+  generateOpenGraphSvg,
+  isSafePublicHostname,
+  normalizeStudioUrl,
+  parsePermalinkTarget,
+  runStudioAudit,
+  STUDIO_PRESETS,
+} from '../src/engine/studioAudit.js';
+import { handleAuditApiRequest } from '../functions/api/audit.js';
+import { handleOgApiRequest } from '../functions/api/og.js';
+import App from '../src/App.js';
+
+describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () => {
+  it('normalizes URLs, enforces SSRF private host protections, and parses /audit permalinks', () => {
+    expect(normalizeStudioUrl('github.com')).toBe('https://github.com/');
+    expect(normalizeStudioUrl('https://stripe.com/pricing')).toBe('https://stripe.com/pricing');
+    expect(() => normalizeStudioUrl('ftp://invalid.example')).toThrow(/http/);
+
+    expect(isSafePublicHostname('github.com')).toBe(true);
+    expect(isSafePublicHostname('localhost')).toBe(false);
+    expect(isSafePublicHostname('127.0.0.1')).toBe(false);
+    expect(isSafePublicHostname('10.0.0.5')).toBe(false);
+    expect(isSafePublicHostname('192.168.1.1')).toBe(false);
+    expect(isSafePublicHostname('169.254.169.254')).toBe(false);
+    expect(isSafePublicHostname('::1')).toBe(false);
+
+    expect(buildPermalinkPath('https://github.com/vercel/next.js/')).toBe(
+      '/audit/github.com/vercel/next.js'
+    );
+    expect(parsePermalinkTarget('/audit/github.com')).toBe('https://github.com/');
+    expect(parsePermalinkTarget('/')).toBeNull();
+  });
+
+  it('scores all Studio presets deterministically and synthesizes valid FactsConfigSchema artifacts', () => {
+    const garuda = STUDIO_PRESETS.find((p) => p.id === 'garuda-csr')!;
+    const acme = STUDIO_PRESETS.find((p) => p.id === 'acme-verified')!;
+    const blindSpa = STUDIO_PRESETS.find((p) => p.id === 'spa-blind-shell')!;
+
+    const garudaAudit = runStudioAudit({
+      targetUrl: garuda.targetUrl,
+      rawHtml: garuda.rawHtml,
+      hydratedHtml: garuda.hydratedHtml,
+      robotsTxt: garuda.robotsTxt,
+      mode: 'preset',
+    });
+    expect(garudaAudit.suspenseMarkers.length).toBe(2);
+    expect(garudaAudit.report.ghostElements.length).toBeGreaterThan(0);
+    expect(FactsConfigSchema.safeParse(garudaAudit.artifacts.factsConfig).success).toBe(true);
+    expect(garudaAudit.artifacts.llmsTxt).toContain('## Boundaries & Negative Constraints (ncs:v1)');
+
+    const acmeAudit = runStudioAudit({
+      targetUrl: acme.targetUrl,
+      rawHtml: acme.rawHtml,
+      hydratedHtml: acme.hydratedHtml,
+      robotsTxt: acme.robotsTxt,
+      mode: 'preset',
+    });
+    expect(acmeAudit.report.sFetch).toBeGreaterThanOrEqual(85);
+    expect(acmeAudit.report.blindnessGap).toBe(0);
+
+    const spaAudit = runStudioAudit({
+      targetUrl: blindSpa.targetUrl,
+      rawHtml: blindSpa.rawHtml,
+      hydratedHtml: blindSpa.hydratedHtml,
+      robotsTxt: blindSpa.robotsTxt,
+      mode: 'preset',
+    });
+    expect(spaAudit.report.hardGatesTriggered).toContain('EMPTY_CSR_SHELL');
+    expect(spaAudit.report.blindnessGap).toBeGreaterThan(20);
+  });
+
+  it('generates XML-escaped 1200x630 OpenGraph SVG cards cleanly', () => {
+    const svg = generateOpenGraphSvg({
+      domain: 'github.com<script>',
+      sFetch: 91,
+      sRender: 95,
+      blindnessGap: 4,
+      ghostCount: 0,
+    });
+    expect(svg).toContain('width="1200"');
+    expect(svg).toContain('height="630"');
+    expect(svg).not.toContain('<script>');
+    expect(svg).toContain('github.com&lt;script&gt;');
+  });
+
+  it('extracts Next.js streaming suspense traps reliably', () => {
+    const traps = extractSuspenseMarkers(
+      '<div hidden id="S:1">$99</div><template id="B:2">Loading</template>'
+    );
+    expect(traps.length).toBe(2);
+    expect(traps[0]?.id).toBe('S:1');
+    expect(traps[1]?.id).toBe('B:2');
+  });
+
+  it('handles Edge API POST sandbox audits, SSRF blocking, and /api/og SVG responses', async () => {
+    const blockedRes = await handleAuditApiRequest(
+      new Request('https://studio.agentlens.dev/api/audit?url=http://127.0.0.1:8080/secret')
+    );
+    expect(blockedRes.status).toBe(400);
+
+    const sandboxRes = await handleAuditApiRequest(
+      new Request('https://studio.agentlens.dev/api/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: 'https://demo.example.com',
+          rawHtml: '<html><body><h1>Demo</h1><p>Initial SSR body text.</p></body></html>',
+          hydratedHtml: '<html><body><h1>Demo</h1><p>Initial SSR body text plus $199 price.</p></body></html>',
+        }),
+      })
+    );
+    expect(sandboxRes.status).toBe(200);
+    const json = (await sandboxRes.json()) as {
+      report: { sFetch: number };
+      permalinkPath: string;
+      ogImagePath: string;
+    };
+    expect(typeof json.report.sFetch).toBe('number');
+    expect(json.permalinkPath).toBe('/audit/demo.example.com');
+    expect(json.ogImagePath).toContain('/api/og?');
+
+    const ogRes = handleOgApiRequest(
+      new Request('https://studio.agentlens.dev/api/og?domain=github.com&sFetch=94&sRender=96&gap=2')
+    );
+    expect(ogRes.status).toBe(200);
+    expect(ogRes.headers.get('Content-Type')).toContain('image/svg+xml');
+    expect(await ogRes.text()).toContain('github.com');
+
+    expect(
+      buildOgImagePath('https://github.com', {
+        targetUrl: 'https://github.com',
+        auditedAt: '2026-12-10T00:00:00Z',
+        durationMs: 1,
+        sFetch: 88,
+        sRender: 92,
+        blindnessGap: 4,
+        status: 'pass',
+        hardGatesTriggered: [],
+        pillars: {
+          robots: { score: 100, weight: 0.15, deductions: [], passedChecks: [] },
+          renderParity: { score: 85, weight: 0.25, deductions: [], passedChecks: [] },
+          quotability: { score: 85, weight: 0.15, deductions: [], passedChecks: [] },
+          jsonld: { score: 85, weight: 0.15, deductions: [], passedChecks: [] },
+          entityFreshness: { score: 85, weight: 0.1, deductions: [], passedChecks: [] },
+          negativeBoundaries: { score: 85, weight: 0.1, deductions: [], passedChecks: [] },
+          continuity: { score: 85, weight: 0.1, deductions: [], passedChecks: [] },
+        },
+        ghostElements: [],
+        deductions: [],
+      })
+    ).toContain('domain=github.com');
+  });
+
+  it('renders Studio App UI with score dials, Dual-DOM diff inspector, and 1-click artifact tabs', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(React.createElement(App));
+    });
+
+    expect(container.textContent).toContain('AgentLens Studio');
+    expect(container.textContent).toContain('S_fetch (AI Crawler)');
+    expect(container.textContent).toContain('S_render (Human DOM)');
+    expect(container.textContent).toContain('Side-by-Side Dual-DOM Diff Inspector');
+    expect(container.textContent).toContain('1-Click Machine Artifact Generator');
+    expect(container.textContent).toContain('Download llms.txt');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+});
