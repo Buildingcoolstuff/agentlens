@@ -2,6 +2,7 @@ import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { handleAuditApiRequest } from './functions/api/audit.js';
+import { handleBadgeApiRequest } from './functions/api/badge.js';
 import { handleOgApiRequest } from './functions/api/og.js';
 
 function studioDevApiPlugin(): Plugin {
@@ -11,7 +12,14 @@ function studioDevApiPlugin(): Plugin {
       server.middlewares.use(
         async (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
           const reqUrl = req.url || '/';
-          if (!reqUrl.startsWith('/api/audit') && !reqUrl.startsWith('/api/og')) {
+          const pathname = reqUrl.split('?')[0] || '/';
+          const isApiRoute =
+            pathname === '/api/audit' ||
+            pathname === '/api/og' ||
+            pathname === '/api/badge' ||
+            pathname === '/score';
+
+          if (!isApiRoute) {
             return next();
           }
 
@@ -36,9 +44,14 @@ function studioDevApiPlugin(): Plugin {
               });
             }
 
-            const webRes = reqUrl.startsWith('/api/og')
-              ? handleOgApiRequest(webReq)
-              : await handleAuditApiRequest(webReq);
+            let webRes: Response;
+            if (pathname === '/api/og') {
+              webRes = handleOgApiRequest(webReq);
+            } else if (pathname === '/api/badge' || pathname === '/score') {
+              webRes = await handleBadgeApiRequest(webReq);
+            } else {
+              webRes = await handleAuditApiRequest(webReq);
+            }
 
             res.statusCode = webRes.status;
             webRes.headers.forEach((value, key) => {

@@ -3,6 +3,7 @@ import type { FactsConfig } from '@agentlens/schema';
 import {
   buildLlmsFullTxt,
   createAgentLensEdgeMiddleware,
+  createBadgeWorkerHandler,
   createBrandFactsRouteHandler,
   createCloudflareWorkerHandler,
   createLlmsRouteHandler,
@@ -213,5 +214,88 @@ describe('@agentlens/runtime/edge — Dynamic /llms.txt & Edge Content Negotiati
     const payload = 'Garuda Boundary Line\n'.repeat(100);
     const res = createLlmsStreamResponse(payload, { chunkSize: 128 });
     expect(await res.text()).toBe(payload);
+  });
+});
+
+describe('createBadgeWorkerHandler (Issue #37)', () => {
+  it('returns 400 unavailable SVG when missing url/domain parameter', async () => {
+    const worker = createBadgeWorkerHandler();
+    const res = await worker.fetch(new Request('https://badge.agentlens.dev/score'));
+    expect(res.status).toBe(400);
+    expect(res.headers.get('Content-Type')).toContain('image/svg+xml');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    const body = await res.text();
+    expect(body).toContain('#64748b');
+    expect(body).toContain('missing url');
+  });
+
+  it('audits upstream HTML and serves 24h cached SVG badge and Shields.io JSON', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const target = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (target.endsWith('/robots.txt')) {
+        return new Response('User-agent: *\nAllow: /\n', { status: 200 });
+      }
+      return new Response(
+        `<!doctype html><html><head><title>Garuda Store</title>
+        <meta name="description" content="Direct storefront data with clear pricing." />
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Garuda Pro"}</script>
+        </head><body><main><h1>Garuda Pro</h1><p>Direct price: $199 USD in stock.</p></main></body></html>`,
+        { status: 200, headers: { 'Content-Type': 'text/html' } }
+      );
+    }) as typeof fetch;
+
+    try {
+      const worker = createBadgeWorkerHandler();
+
+      const svgRes = await worker.fetch(
+        new Request('https://badge.agentlens.dev/score?url=https://garuda.example.com&style=flat-square')
+      );
+      expect(svgRes.status).toBe(200);
+      expect(svgRes.headers.get('Content-Type')).toContain('image/svg+xml');
+      expect(svgRes.headers.get('Cache-Control')).toBe('public, max-age=86400, s-maxage=86400');
+      const svgText = await svgRes.text();
+      expect(svgText).toContain('<svg');
+      expect(svgText).toContain('GEO Readiness');
+      expect(svgText).toContain('/100');
+
+      const jsonRes = await worker.fetch(
+        new Request('https://badge.agentlens.dev/score?url=https://garuda.example.com&format=shields&label=AI%20GEO')
+      );
+      expect(jsonRes.status).toBe(200);
+      expect(jsonRes.headers.get('Content-Type')).toContain('application/json');
+      const jsonBody = (await jsonRes.json()) as {
+        schemaVersion: number;
+        label: string;
+        message: string;
+        color: string;
+      };
+      expect(jsonBody.schemaVersion).toBe(1);
+      expect(jsonBody.label).toBe('AI GEO');
+      expect(jsonBody.message).toMatch(/^\d+\/100$/);
+      expect(['brightgreen', 'yellow', 'red']).toContain(jsonBody.color);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it('returns neutral fallback SVG when upstream site fails', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('Bad Gateway', { status: 502 })) as typeof fetch;
+
+    try {
+      const worker = createBadgeWorkerHandler();
+      const res = await worker.fetch(
+        new Request('https://badge.agentlens.dev/score?domain=down.example.com')
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Content-Type')).toContain('image/svg+xml');
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      const body = await res.text();
+      expect(body).toContain('#64748b');
+      expect(body).toContain('unavailable');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

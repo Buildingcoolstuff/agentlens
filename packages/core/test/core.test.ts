@@ -8,6 +8,9 @@ import {
   auditJsonLd,
   verifyClaimAgainstNcs,
   auditAndScore,
+  generateSvgBadge,
+  generateUnavailableBadge,
+  buildShieldsEndpointJson,
 } from '../src/index.js';
 import type { NegativeConstraintSchemaV1Type } from '@agentlens/schema';
 
@@ -405,5 +408,59 @@ Allow: /
     const auditLow = auditRobotsForPath(robotsTxtWithLowDelay, '/');
     expect(auditLow.crawlDelay).toBe(2);
     expect(auditLow.advisories?.length).toBe(0);
+  });
+});
+
+describe('Dynamic SVG Badge Generator & Shields.io Endpoint (Issue #37)', () => {
+  it('renders green, amber, and red SVG badges across score thresholds and styles', () => {
+    const greenFlat = generateSvgBadge(94);
+    expect(greenFlat).toContain('#10b981');
+    expect(greenFlat).toContain('Agent Readiness');
+    expect(greenFlat).toContain('94/100');
+    expect(greenFlat).toContain('<linearGradient');
+
+    const amberSquare = generateSvgBadge(68, {
+      label: 'GEO Readiness',
+      style: 'flat-square',
+    });
+    expect(amberSquare).toContain('#f59e0b');
+    expect(amberSquare).toContain('GEO Readiness');
+    expect(amberSquare).toContain('68/100');
+    expect(amberSquare).toContain('rx="0"');
+    expect(amberSquare).not.toContain('<linearGradient');
+
+    const redUpperEscaped = generateSvgBadge(42, {
+      label: 'A<B>&"C"',
+      style: 'for-the-badge',
+    });
+    expect(redUpperEscaped).toContain('#ef4444');
+    expect(redUpperEscaped).toContain('height="28"');
+    expect(redUpperEscaped).toContain('42/100');
+    expect(redUpperEscaped).toContain('A&lt;B&gt;&amp;&quot;C&quot;');
+  });
+
+  it('generates slate fallback badges and Shields.io endpoint JSON payloads', () => {
+    const unavailable = generateUnavailableBadge('GEO Readiness', 'unavailable');
+    expect(unavailable).toContain('#64748b');
+    expect(unavailable).toContain('unavailable');
+
+    expect(buildShieldsEndpointJson(94)).toEqual({
+      schemaVersion: 1,
+      label: 'GEO Readiness',
+      message: '94/100',
+      color: 'brightgreen',
+    });
+    expect(buildShieldsEndpointJson(70, 'AI Score')).toEqual({
+      schemaVersion: 1,
+      label: 'AI Score',
+      message: '70/100',
+      color: 'yellow',
+    });
+    expect(buildShieldsEndpointJson(45)).toEqual({
+      schemaVersion: 1,
+      label: 'GEO Readiness',
+      message: '45/100',
+      color: 'red',
+    });
   });
 });

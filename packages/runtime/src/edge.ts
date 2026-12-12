@@ -6,9 +6,14 @@
  */
 
 import {
+  auditAndScore,
+  buildShieldsEndpointJson,
   generateJsonLdGraph,
   generateLlmsTxt,
+  generateSvgBadge,
+  generateUnavailableBadge,
   KNOWN_AI_BOTS,
+  type BadgeStyle,
   type BotCategory,
 } from '@agentlens/core';
 import type { FactsConfig } from '@agentlens/schema';
@@ -507,6 +512,152 @@ export function createCloudflareWorkerHandler<Env = unknown>(
         return edgeResponse;
       }
       return originFetch(request, env);
+    },
+  };
+}
+
+export interface BadgeWorkerOptions {
+  /** Default left-side label (default: 'GEO Readiness') */
+  defaultLabel?: string;
+  /** Default edge Cache-Control TTL (default: 24h) */
+  cacheControl?: string;
+  /** Upstream fetch timeout in ms (default: 10000) */
+  timeoutMs?: number;
+}
+
+/**
+ * Serverless SVG Badge & Shields.io Endpoint handler (`badge.agentlens.dev/score?url=...`).
+ */
+export function createBadgeWorkerHandler(options: BadgeWorkerOptions = {}): {
+  fetch: (request: Request) => Promise<Response>;
+} {
+  const cacheControl =
+    options.cacheControl ?? 'public, max-age=86400, s-maxage=86400';
+  const timeoutMs = options.timeoutMs ?? 10000;
+
+  return {
+    async fetch(request: Request): Promise<Response> {
+      const reqUrl = new URL(request.url);
+      const rawTarget =
+        reqUrl.searchParams.get('url') ?? reqUrl.searchParams.get('domain') ?? '';
+      const label =
+        (reqUrl.searchParams.get('label') ?? options.defaultLabel ?? 'GEO Readiness').slice(
+          0,
+          40
+        ) || 'GEO Readiness';
+      const rawStyle = reqUrl.searchParams.get('style');
+      const style: BadgeStyle =
+        rawStyle === 'flat-square' || rawStyle === 'for-the-badge'
+          ? rawStyle
+          : 'flat';
+      const formatShields =
+        reqUrl.searchParams.get('format') === 'shields' ||
+        reqUrl.searchParams.get('shields') === '1';
+
+      if (!rawTarget.trim()) {
+        return new Response(generateUnavailableBadge(label, 'missing url', style), {
+          status: 400,
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
+      const normalizedUrl = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(rawTarget.trim())
+        ? rawTarget.trim()
+        : `https://${rawTarget.trim()}`;
+
+      let parsedTarget: URL;
+      try {
+        parsedTarget = new URL(normalizedUrl);
+        if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') {
+          throw new Error('Unsupported protocol');
+        }
+      } catch {
+        return new Response(generateUnavailableBadge(label, 'invalid url', style), {
+          status: 400,
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const [htmlRes, robotsRes] = await Promise.all([
+          fetch(parsedTarget.toString(), {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; AgentLens-BadgeBot/1.0; +https://agentlens.dev)',
+              Accept: 'text/html,application/xhtml+xml',
+            },
+            signal: controller.signal,
+          }),
+          fetch(`${parsedTarget.origin}/robots.txt`, {
+            signal: controller.signal,
+          }).catch(() => null),
+        ]);
+
+        if (!htmlRes.ok) {
+          return new Response(generateUnavailableBadge(label, 'unavailable', style), {
+            status: 200,
+            headers: {
+              'Content-Type': 'image/svg+xml; charset=utf-8',
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+
+        const rawHtml = await htmlRes.text();
+        const robotsTxt = robotsRes && robotsRes.ok ? await robotsRes.text() : null;
+        const report = auditAndScore({
+          targetUrl: parsedTarget.toString(),
+          rawHtml,
+          hydratedHtml: rawHtml,
+          robotsTxt,
+        });
+
+        const score =
+          reqUrl.searchParams.get('metric') === 'sRender'
+            ? report.sRender
+            : report.sFetch;
+
+        if (formatShields) {
+          return new Response(
+            JSON.stringify(buildShieldsEndpointJson(score, label)),
+            {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': cacheControl,
+                'Access-Control-Allow-Origin': '*',
+              },
+            }
+          );
+        }
+
+        return new Response(generateSvgBadge(score, { label, style }), {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': cacheControl,
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      } catch {
+        return new Response(generateUnavailableBadge(label, 'unavailable', style), {
+          status: 200,
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'no-store',
+          },
+        });
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

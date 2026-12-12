@@ -1,11 +1,6 @@
 import type { PagesContext } from '../types.js';
-import {
-  isSafePublicHostname,
-  normalizeStudioUrl,
-  runStudioAudit,
-} from '../../src/engine/studioAudit.js';
-
-const USER_AGENT = 'Mozilla/5.0 (compatible; AgentLens-StudioBot/1.0; +https://agentlens.dev)';
+import { normalizeStudioUrl, runStudioAudit } from '../../src/engine/studioAudit.js';
+import { fetchAndAuditPublicUrl } from '../../src/engine/edgeFetch.js';
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -55,84 +50,20 @@ export async function handleAuditApiRequest(request: Request): Promise<Response>
     }
   }
 
-  let targetUrl: string;
-  try {
-    targetUrl = normalizeStudioUrl(rawInputUrl);
-  } catch (err) {
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : 'Invalid URL parameter.' },
-      400
-    );
-  }
-
-  const parsedTarget = new URL(targetUrl);
-  if (!isSafePublicHostname(parsedTarget.hostname)) {
+  const fetched = await fetchAndAuditPublicUrl(rawInputUrl, 10000);
+  if (!fetched.ok) {
     return jsonResponse(
       {
         error:
-          'Private, localhost, or internal IP hostnames cannot be fetched from the public Edge Auditor. Use Sandbox HTML mode locally instead.',
+          fetched.status === 502
+            ? `${fetched.error} Try pasting page HTML directly into Sandbox mode.`
+            : fetched.error,
       },
-      400
+      fetched.status
     );
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
-
-  try {
-    const [htmlRes, robotsRes] = await Promise.all([
-      fetch(targetUrl, {
-        headers: {
-          'User-Agent': USER_AGENT,
-          Accept: 'text/html,application/xhtml+xml',
-        },
-        redirect: 'follow',
-        signal: controller.signal,
-      }),
-      fetch(`${parsedTarget.origin}/robots.txt`, {
-        headers: { 'User-Agent': USER_AGENT },
-        signal: controller.signal,
-      }).catch(() => null),
-    ]);
-
-    if (!htmlRes.ok) {
-      return jsonResponse(
-        {
-          error: `Upstream returned HTTP ${htmlRes.status} (${htmlRes.statusText}). Try pasting page HTML directly into Sandbox mode.`,
-        },
-        502
-      );
-    }
-
-    const rawHtml = await htmlRes.text();
-    const robotsTxt = robotsRes && robotsRes.ok ? await robotsRes.text() : null;
-
-    const result = runStudioAudit({
-      targetUrl,
-      rawHtml,
-      hydratedHtml: rawHtml,
-      robotsTxt,
-      mode: 'live-url',
-    });
-
-    return jsonResponse(result, 200);
-  } catch (err) {
-    const message =
-      err instanceof Error && err.name === 'AbortError'
-        ? 'Target server timed out after 10 seconds.'
-        : err instanceof Error
-          ? err.message
-          : String(err);
-
-    return jsonResponse(
-      {
-        error: `Could not fetch target URL: ${message}`,
-      },
-      502
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  return jsonResponse(fetched.payload, 200);
 }
 
 export const onRequestGet = async (context: PagesContext): Promise<Response> => {
