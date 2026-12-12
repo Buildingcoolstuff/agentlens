@@ -16,6 +16,7 @@ import {
   STUDIO_PRESETS,
 } from '../src/engine/studioAudit.js';
 import { handleAuditApiRequest } from '../functions/api/audit.js';
+import { handleBadgeApiRequest } from '../functions/api/badge.js';
 import { handleOgApiRequest } from '../functions/api/og.js';
 import App from '../src/App.js';
 
@@ -175,10 +176,70 @@ describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () =
     expect(container.textContent).toContain('Side-by-Side Dual-DOM Diff Inspector');
     expect(container.textContent).toContain('1-Click Machine Artifact Generator');
     expect(container.textContent).toContain('Download llms.txt');
+    expect(container.textContent).toContain('Get Badge');
+
+    const getBadgeButton = Array.from(container.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('Get Badge')
+    );
+    expect(getBadgeButton).toBeDefined();
+
+    act(() => {
+      getBadgeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Get Dynamic SVG README Badge');
+    expect(dialog?.textContent).toContain('Markdown Snippet (GitHub README)');
+    expect(dialog?.textContent).toContain('HTML Snippet (Docs / Landing Footer)');
+    expect(dialog?.textContent).toContain('Shields.io Custom Endpoint URL');
+    expect(dialog?.textContent).toContain('Download .SVG');
+
+    const closeButton = container.querySelector('button[aria-label="Close Badge Modal"]');
+    act(() => {
+      closeButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
 
     act(() => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it('serves deterministic SVG badges, Shields.io JSON, and safe fallbacks via /api/badge', async () => {
+    const greenRes = await handleBadgeApiRequest(
+      new Request('https://studio.agentlens.dev/api/badge?domain=garuda.dev&score=94&label=GEO%20Readiness')
+    );
+    expect(greenRes.status).toBe(200);
+    expect(greenRes.headers.get('Content-Type')).toContain('image/svg+xml');
+    expect(greenRes.headers.get('Cache-Control')).toBe('public, max-age=86400, s-maxage=86400');
+    const greenSvg = await greenRes.text();
+    expect(greenSvg).toContain('#10b981');
+    expect(greenSvg).toContain('94/100');
+
+    const shieldsRes = await handleBadgeApiRequest(
+      new Request('https://studio.agentlens.dev/api/badge?domain=garuda.dev&score=68&format=shields')
+    );
+    expect(shieldsRes.status).toBe(200);
+    expect(shieldsRes.headers.get('Content-Type')).toContain('application/json');
+    expect(await shieldsRes.json()).toEqual({
+      schemaVersion: 1,
+      label: 'GEO Readiness',
+      message: '68/100',
+      color: 'yellow',
+    });
+
+    const missingRes = await handleBadgeApiRequest(
+      new Request('https://studio.agentlens.dev/api/badge')
+    );
+    expect(missingRes.status).toBe(400);
+    expect(await missingRes.text()).toContain('missing url');
+
+    const ssrfRes = await handleBadgeApiRequest(
+      new Request('https://studio.agentlens.dev/api/badge?domain=http://127.0.0.1:8080')
+    );
+    expect(ssrfRes.status).toBe(200);
+    expect(ssrfRes.headers.get('Content-Type')).toContain('image/svg+xml');
+    expect(await ssrfRes.text()).toContain('blocked');
   });
 });

@@ -188,6 +188,15 @@ initAgentLensRuntime({
 ```
 Ready-to-copy templates are included in [examples/edge-templates](./examples/edge-templates).
 
+### 5. Serverless Dynamic SVG Badge API & Shields.io Endpoint (`badge.agentlens.dev`)
+Embed live GEO readiness scores in any GitHub `README.md` via `/api/badge?domain=<domain>` or `/score?url=<url>`, with 24-hour edge caching (`max-age=86400`), Shields.io color thresholds (`#10b981` $\ge 80$, `#f59e0b` $60\text{–}79$, `#ef4444` $< 60$), `?style=flat|flat-square|for-the-badge`, and `?format=shields` JSON endpoint support:
+
+```markdown
+[![AgentLens GEO Score](https://badge.agentlens.dev/score?url=https://your-site.com)](https://studio.agentlens.dev)
+```
+
+Deploy standalone via `createBadgeWorkerHandler()` in `@agentlens/runtime/edge` ([cloudflare-badge-worker.ts](./examples/edge-templates/cloudflare-badge-worker.ts)), or generate snippets interactively with the **Get Badge** modal in `apps/studio`.
+
 ---
 
 ## 🔌 IDE Model Context Protocol (MCP) Server

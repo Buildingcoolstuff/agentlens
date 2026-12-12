@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  Award,
   Code,
   Github,
   Globe,
@@ -23,6 +24,7 @@ import {
 import { ScoreDial } from './components/ScoreDial.js';
 import { DualDomDiffView } from './components/DualDomDiffView.js';
 import { ArtifactGeneratorPanel } from './components/ArtifactGeneratorPanel.js';
+import { BadgeEmbedModal } from './components/BadgeEmbedModal.js';
 import { ShareCardModal } from './components/ShareCardModal.js';
 
 export const App: React.FC = () => {
@@ -43,6 +45,7 @@ export const App: React.FC = () => {
   const [hydratedHtmlInput, setHydratedHtmlInput] = useState<string>(initialPreset.hydratedHtml);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [badgeOpen, setBadgeOpen] = useState<boolean>(false);
   const [shareOpen, setShareOpen] = useState<boolean>(false);
 
   const executeLiveUrlAudit = async (rawUrl: string, updateHistory = true) => {
@@ -158,6 +161,15 @@ export const App: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setBadgeOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition"
+            >
+              <Award className="w-3.5 h-3.5 text-emerald-400" />
+              Get Badge
+            </button>
+
             <button
               type="button"
               onClick={() => setShareOpen(true)}
@@ -392,6 +404,12 @@ export const App: React.FC = () => {
           <span>MIT Open Source • Deterministic GEO Engine ($0.00 / zero paid APIs)</span>
         </div>
       </footer>
+
+      <BadgeEmbedModal
+        isOpen={badgeOpen}
+        onClose={() => setBadgeOpen(false)}
+        audit={audit}
+      />
 
       <ShareCardModal
         isOpen={shareOpen}
