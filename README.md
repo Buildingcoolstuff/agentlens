@@ -169,6 +169,16 @@ npx agentlens audit ./dist/index.html --threshold 80 --baseline ./base-report.js
 ```
 Fails CI (`exit 1`) if $S_{\text{fetch}} < 80$, if any Negative Constraint is expired, if visible parity fails, or if Crawler Blindness Gap increases by more than 10 points. Emits `agentlens.sarif` for GitHub Code Scanning and rich Markdown into `$GITHUB_STEP_SUMMARY`.
 
+### 3b. Batch Sitemap Auditing & Enterprise Reports (`--sitemap`, `--format`, `--output`)
+Crawl `sitemap.xml` and `<sitemapindex>` feeds concurrently with per-origin `robots.txt` caching, live progress bars, domain-wide $S_{\text{fetch}}$ medians, worst-5 URL prioritization, and executive agency reports with remediation snippets:
+```bash
+# Audit up to 50 URLs concurrently from a sitemap with rate limiting
+npx agentlens audit --sitemap https://yourwebsite.com/sitemap.xml --limit 50 --concurrency 5
+
+# Export domain JSON, Executive Markdown, and SARIF into ./reports
+npx agentlens audit --sitemap https://yourwebsite.com/sitemap.xml --format json,md,sarif --output ./reports
+```
+
 ### 4. Dynamic Edge Middleware & Telemetry-Free Analytics (`@agentlens/runtime`)
 Stream dynamic `/llms.txt`, `/llms-full.txt`, and AI crawler Markdown negotiation at the edge (**Cloudflare Workers**, **Vercel Edge**, **Next.js App Router**), plus track AI search arrivals cleanly without cookies or backend tracking:
 ```ts

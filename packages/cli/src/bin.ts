@@ -33,8 +33,14 @@ program
   });
 
 program
-  .command('audit <url>')
-  .description('Audit a URL or HTML file for AI crawler readiness, render parity, and negative constraint integrity')
+  .command('audit [url]')
+  .description('Audit a URL, local HTML file, or full sitemap.xml for AI crawler readiness, render parity, and negative constraint integrity')
+  .option('--sitemap [source]', 'Crawl sitemap.xml or sitemap index URL/file for batch domain auditing')
+  .option('--limit <count>', 'Maximum number of URLs to audit in --sitemap batch mode (default: 50)', '50')
+  .option('--concurrency <n>', 'Concurrent worker count for --sitemap batch mode (default: 5)', '5')
+  .option('--delay <ms>', 'Rate-limit delay in milliseconds between requests per worker (default: 100)', '100')
+  .option('--format <formats>', 'Comma-separated export formats: json, md, sarif, all')
+  .option('--output <dir>', 'Output directory for exported audit reports and badges (default: current directory)')
   .option('--sarif [path]', 'Emit GitHub Actions SARIF v2.1.0 log (default: agentlens.sarif)')
   .option('--json [path]', 'Export structured AgentLensReport JSON (default: agentlens-report.json)')
   .option('--markdown [path]', 'Export GitHub Flavored Markdown report (default: agentlens-summary.md)')
@@ -46,7 +52,7 @@ program
   .option('--comment-marker', 'Include sticky PR comment HTML marker in generated Markdown summary', false)
   .option('--comment-key <key>', 'Optional unique identifier appended to sticky PR comment marker')
   .option('--no-github-annotations', 'Disable GitHub Actions ::error/::warning workflow annotations')
-  .action(async (url: string, opts: AuditCommandOptions) => {
+  .action(async (url: string | undefined, opts: AuditCommandOptions) => {
     await auditCommand(url, opts);
   });
 
