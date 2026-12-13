@@ -5,6 +5,8 @@ export * from './sarif.js';
 export * from './badge.js';
 export * from './render.js';
 export * from './github.js';
+export * from './sitemap.js';
+export * from './batch.js';
 export * from './commands/init.js';
 export * from './commands/compile.js';
 export * from './commands/audit.js';

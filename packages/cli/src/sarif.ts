@@ -59,22 +59,60 @@ function mapSeverityToSarifLevel(sev: Deduction['severity']): 'error' | 'warning
   }
 }
 
-export function generateSarifReport(
-  report: AgentLensReport,
-  options?: { cwd?: string }
-): SarifLog {
-  const artifactUri = formatArtifactLocationUri(report.targetUrl, options?.cwd);
-  const rulesMap = new Map<string, { id: string; title: string; exactFix: string; level: 'error' | 'warning' | 'note' }>();
+type SarifLevel = 'error' | 'warning' | 'note';
+
+interface CollectedSarifReport {
+  rules: Array<{ id: string; title: string; exactFix: string; level: SarifLevel }>;
+  results: SarifLog['runs'][number]['results'];
+}
+
+function collectSarifEntries(report: AgentLensReport, cwd?: string): CollectedSarifReport {
+  const artifactUri = formatArtifactLocationUri(report.targetUrl, cwd);
+  const rules: CollectedSarifReport['rules'] = [];
 
   for (const d of report.deductions) {
-    if (!rulesMap.has(d.ruleId)) {
-      rulesMap.set(d.ruleId, {
-        id: d.ruleId,
-        title: d.title,
-        exactFix: d.exactFix,
-        level: mapSeverityToSarifLevel(d.severity),
-      });
+    rules.push({
+      id: d.ruleId,
+      title: d.title,
+      exactFix: d.exactFix,
+      level: mapSeverityToSarifLevel(d.severity),
+    });
+  }
+
+  const results: SarifLog['runs'][number]['results'] = report.deductions.map((d) => ({
+    ruleId: d.ruleId,
+    level: mapSeverityToSarifLevel(d.severity),
+    message: {
+      text: `[Pillar: ${d.pillar}] ${d.title} (Lost ${d.lostPoints} pts).\nEvidence: ${d.evidence}\nFix: ${d.exactFix}`,
+    },
+    locations: [
+      {
+        physicalLocation: {
+          artifactLocation: { uri: artifactUri },
+          region: { startLine: 1 },
+        },
+      },
+    ],
+    properties: {
+      lostPoints: d.lostPoints,
+      pillar: d.pillar,
+    },
+  }));
+
+  return { rules, results };
+}
+
+function buildSarifLog(entries: CollectedSarifReport[]): SarifLog {
+  const rulesMap = new Map<string, { id: string; title: string; exactFix: string; level: SarifLevel }>();
+  const allResults: SarifLog['runs'][number]['results'] = [];
+
+  for (const entry of entries) {
+    for (const rule of entry.rules) {
+      if (!rulesMap.has(rule.id)) {
+        rulesMap.set(rule.id, rule);
+      }
     }
+    allResults.push(...entry.results);
   }
 
   const sarifRules = Array.from(rulesMap.values()).map((r) => ({
@@ -85,25 +123,6 @@ export function generateSarifReport(
     helpUri: `https://agentlens.dev/rules/${r.id.toLowerCase()}`,
     defaultConfiguration: {
       level: r.level,
-    },
-  }));
-
-  const sarifResults = report.deductions.map((d) => ({
-    ruleId: d.ruleId,
-    level: mapSeverityToSarifLevel(d.severity),
-    message: {
-      text: `[Pillar: ${d.pillar}] ${d.title} (Lost ${d.lostPoints} pts).\nEvidence: ${d.evidence}\nFix: ${d.exactFix}`,
-    },
-    locations: [
-      {
-        physicalLocation: {
-          artifactLocation: { uri: artifactUri },
-        },
-      },
-    ],
-    properties: {
-      lostPoints: d.lostPoints,
-      pillar: d.pillar,
     },
   }));
 
@@ -120,8 +139,25 @@ export function generateSarifReport(
             rules: sarifRules,
           },
         },
-        results: sarifResults,
+        results: allResults,
       },
     ],
   };
+}
+
+export function generateSarifReport(
+  report: AgentLensReport,
+  options?: { cwd?: string }
+): SarifLog {
+  return buildSarifLog([collectSarifEntries(report, options?.cwd)]);
+}
+
+/**
+ * Generates a unified SARIF v2.1.0 report covering multiple page audits from a batch sitemap run.
+ */
+export function generateBatchSarifReport(
+  reports: AgentLensReport[],
+  options?: { cwd?: string }
+): SarifLog {
+  return buildSarifLog(reports.map((report) => collectSarifEntries(report, options?.cwd)));
 }

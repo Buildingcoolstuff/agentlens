@@ -4,16 +4,29 @@ import { pathToFileURL } from 'node:url';
 import pc from 'picocolors';
 import { auditAndScore } from '@agentlens/core';
 import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
-import { generateSarifReport } from '../sarif.js';
+import { generateBatchSarifReport, generateSarifReport } from '../sarif.js';
 import { generateSvgBadge } from '../badge.js';
 import { renderHydratedDom } from '../render.js';
 import {
   compareWithBaseline,
   formatGitHubAnnotations,
   generateGitHubSummaryMarkdown,
+  renderAsciiMeter,
   writeGitHubStepSummary,
   type BaselineComparison,
 } from '../github.js';
+import {
+  crawlSitemapBatch,
+  discoverSitemapUrls,
+  resolveSitemapSourceInput,
+  type BatchPageAudit,
+} from '../sitemap.js';
+import {
+  aggregateBatchResults,
+  generateBatchMarkdownReport,
+  generateExecutiveSingleMarkdownReport,
+  type BatchSitemapReport,
+} from '../batch.js';
 
 export interface AuditCommandOptions {
   sarif?: boolean | string;
@@ -28,6 +41,13 @@ export interface AuditCommandOptions {
   commentKey?: string;
   githubAnnotations?: boolean;
   exitOnFail?: boolean;
+  sitemap?: boolean | string;
+  limit?: string | number;
+  concurrency?: string | number;
+  delay?: string | number;
+  format?: string;
+  output?: string;
+  fetchFn?: typeof fetch;
 }
 
 export interface AuditCommandResult {
@@ -36,12 +56,85 @@ export interface AuditCommandResult {
   comparison?: BaselineComparison;
   markdown: string;
   failureReasons: string[];
+  batchReport?: BatchSitemapReport;
 }
 
-function resolveOutputPath(flagValue: boolean | string | undefined, defaultFileName: string): string | null {
-  if (!flagValue) return null;
-  const target = typeof flagValue === 'string' ? flagValue : defaultFileName;
-  return path.resolve(process.cwd(), target);
+type ExportFormat = 'json' | 'md' | 'sarif';
+
+function parseExportFormats(rawFormat?: string): Set<ExportFormat> {
+  const formats = new Set<ExportFormat>();
+  if (!rawFormat) return formats;
+
+  for (const token of rawFormat.split(',')) {
+    const normalized = token.trim().toLowerCase();
+    if (!normalized) continue;
+    if (normalized === 'all') {
+      formats.add('json');
+      formats.add('md');
+      formats.add('sarif');
+    } else if (normalized === 'json') {
+      formats.add('json');
+    } else if (normalized === 'md' || normalized === 'markdown') {
+      formats.add('md');
+    } else if (normalized === 'sarif') {
+      formats.add('sarif');
+    } else {
+      console.warn(pc.yellow(`  ⚠ Ignoring unsupported --format option: "${normalized}" (expected json, md, sarif, or all)`));
+    }
+  }
+  return formats;
+}
+
+function resolveOutputDir(rawOutputDir?: string): string {
+  if (!rawOutputDir || rawOutputDir.trim().length === 0) {
+    return process.cwd();
+  }
+  const resolved = path.resolve(process.cwd(), rawOutputDir.trim());
+  fs.mkdirSync(resolved, { recursive: true });
+  return resolved;
+}
+
+function resolveExportFilePath(
+  flagValue: boolean | string | undefined,
+  enabledViaFormat: boolean,
+  outputDir: string,
+  defaultFileName: string
+): string | null {
+  if (typeof flagValue === 'string' && flagValue.trim().length > 0) {
+    return path.resolve(process.cwd(), flagValue.trim());
+  }
+  if (flagValue === true || enabledViaFormat) {
+    return path.join(outputDir, defaultFileName);
+  }
+  return null;
+}
+
+function parsePositiveInt(value: string | number | undefined, fallback: number, min = 1, max = 500): number {
+  if (value === undefined) return fallback;
+  const parsed = typeof value === 'number' ? value : parseInt(value, 10);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(parsed)));
+}
+
+function loadNcsConfig(localFilePath?: string): FactsConfig['ncs'] | undefined {
+  const candidateConfigs = localFilePath
+    ? [path.join(path.dirname(localFilePath), 'facts.config.json'), path.join(process.cwd(), 'facts.config.json')]
+    : [path.join(process.cwd(), 'facts.config.json')];
+
+  for (const configPath of candidateConfigs) {
+    if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
+      try {
+        const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FactsConfig;
+        if (cfg.ncs) {
+          console.log(pc.gray(`  Loaded NCS boundaries from: ${path.relative(process.cwd(), configPath) || 'facts.config.json'}`));
+          return cfg.ncs;
+        }
+      } catch {
+        // ignore invalid config
+      }
+    }
+  }
+  return undefined;
 }
 
 function loadBaselineReport(baselinePath: string): AgentLensReport | null {
@@ -68,16 +161,273 @@ function loadBaselineReport(baselinePath: string): AgentLensReport | null {
   }
 }
 
+function formatScoreBadge(label: string, score: number): string {
+  if (score >= 80) return pc.bgGreen(pc.black(` ${label}: ${score}/100 `));
+  if (score >= 60) return pc.bgYellow(pc.black(` ${label}: ${score}/100 `));
+  return pc.bgRed(pc.white(` ${label}: ${score}/100 `));
+}
+
+function renderBatchProgressLine(completed: number, total: number, current: BatchPageAudit): void {
+  const pct = total > 0 ? Math.round((completed / total) * 100) : 100;
+  const bar = renderAsciiMeter(pct, 12);
+  const shortUrl = current.url.length > 52 ? `${current.url.slice(0, 49)}...` : current.url;
+  const statusSuffix =
+    current.ok && current.report
+      ? current.report.sFetch >= 80
+        ? pc.green(`S_fetch ${current.report.sFetch}/100`)
+        : current.report.sFetch >= 60
+          ? pc.yellow(`S_fetch ${current.report.sFetch}/100`)
+          : pc.red(`S_fetch ${current.report.sFetch}/100`)
+      : pc.red(`ERR: ${current.error ?? 'failed'}`);
+
+  const line = `  [${bar}] ${String(completed).padStart(String(total).length)}/${total} (${String(pct).padStart(3)}%) ${shortUrl.padEnd(52)} ${statusSuffix}`;
+  if (process.stdout.isTTY) {
+    process.stdout.write(`\r${line}\x1b[K${completed === total ? '\n' : ''}`);
+  } else {
+    console.log(line);
+  }
+}
+
+async function runSitemapBatchAudit(
+  positionalUrl: string | undefined,
+  options: AuditCommandOptions,
+  threshold: number
+): Promise<AuditCommandResult> {
+  const startedAt = Date.now();
+  const limit = parsePositiveInt(options.limit, 50, 1, 500);
+  const concurrency = parsePositiveInt(options.concurrency, 5, 1, 20);
+  const delayMs = parsePositiveInt(options.delay, 100, 0, 10000);
+  const formats = parseExportFormats(options.format);
+  const outputDir = resolveOutputDir(options.output);
+
+  let sitemapSource: string;
+  try {
+    sitemapSource = resolveSitemapSourceInput(options.sitemap, positionalUrl);
+  } catch (err) {
+    console.error(pc.red(`✖ ${err instanceof Error ? err.message : String(err)}`));
+    if (options.exitOnFail !== false) {
+      process.exit(1);
+    }
+    throw err;
+  }
+
+  console.log(pc.bold(pc.cyan(`\n🗺️  AgentLens — Batch Sitemap Domain Audit: ${pc.underline(sitemapSource)}`)));
+  console.log(pc.gray(`  Limit: ${limit} URLs • Concurrency: ${concurrency} workers • Delay: ${delayMs}ms • Threshold: ${threshold}/100\n`));
+
+  const discovery = await discoverSitemapUrls(sitemapSource, {
+    limit,
+    fetchFn: options.fetchFn,
+  });
+
+  if (discovery.urls.length === 0) {
+    console.error(pc.red(`✖ No URLs discovered in sitemap: ${sitemapSource}`));
+    if (options.exitOnFail !== false) {
+      process.exit(1);
+    }
+    throw new Error(`No URLs discovered in sitemap: ${sitemapSource}`);
+  }
+
+  console.log(
+    pc.gray(
+      `  Discovered ${discovery.totalFoundBeforeLimit} URL(s) across ${discovery.scannedSitemaps.length} sitemap file(s). Auditing ${discovery.urls.length}${discovery.truncated ? ` (capped by --limit ${limit})` : ''}...\n`
+    )
+  );
+
+  const ncsConfig = loadNcsConfig();
+  const pages = await crawlSitemapBatch(discovery.urls, {
+    concurrency,
+    delayMs,
+    render: options.render,
+    ncsConfig,
+    fetchFn: options.fetchFn,
+    onProgress: (completed, total, current) => renderBatchProgressLine(completed, total, current),
+  });
+
+  const batchReport = aggregateBatchResults(discovery.sitemapSource, pages, {
+    scannedSitemaps: discovery.scannedSitemaps,
+    totalDiscovered: discovery.totalFoundBeforeLimit,
+    truncated: discovery.truncated,
+    limit,
+    concurrency,
+    threshold,
+    durationMs: Date.now() - startedAt,
+  });
+
+  console.log('');
+  console.log(
+    `  ${formatScoreBadge('Domain Median S_fetch', batchReport.medianSFetch)}  ${formatScoreBadge('Avg S_fetch', batchReport.averageSFetch)}  ${pc.gray(`Avg Gap: ΔS = ${batchReport.averageBlindnessGap} pts`)}`
+  );
+  console.log(
+    pc.gray(
+      `  Pages Audited: ${batchReport.auditedCount}/${batchReport.pages.length} • Passed Gate: ${batchReport.passedCount} • Below Gate: ${batchReport.failedGateCount} • Errors: ${batchReport.fetchErrorCount}`
+    )
+  );
+  console.log('');
+  console.log(pc.bold('📈 Domain S_fetch Distribution:'));
+  console.log(`  🟢 Excellent (>=80):  [${renderAsciiMeter(Math.round((batchReport.distribution.excellent / Math.max(1, batchReport.auditedCount)) * 100))}] ${batchReport.distribution.excellent} page(s)`);
+  console.log(`  🟡 Needs Work (60-79):[${renderAsciiMeter(Math.round((batchReport.distribution.needsWork / Math.max(1, batchReport.auditedCount)) * 100))}] ${batchReport.distribution.needsWork} page(s)`);
+  console.log(`  🔴 Critical (<60):    [${renderAsciiMeter(Math.round((batchReport.distribution.critical / Math.max(1, batchReport.auditedCount)) * 100))}] ${batchReport.distribution.critical} page(s)`);
+
+  if (batchReport.worstUrls.length > 0) {
+    console.log(pc.bold(pc.yellow('\n🚨 Worst-Performing URLs (Top Priority Fixes):')));
+    batchReport.worstUrls.forEach((entry, idx) => {
+      console.log(
+        `  #${idx + 1} [${entry.sFetch}/100 | Gap ΔS=${entry.blindnessGap}] ${entry.url} (${entry.topRuleId})`
+      );
+    });
+  }
+
+  const markdown = generateBatchMarkdownReport(batchReport);
+
+  const jsonOutputPath = resolveExportFilePath(
+    options.json,
+    formats.has('json'),
+    outputDir,
+    'agentlens-batch-report.json'
+  );
+  if (jsonOutputPath) {
+    fs.mkdirSync(path.dirname(jsonOutputPath), { recursive: true });
+    fs.writeFileSync(jsonOutputPath, JSON.stringify(batchReport, null, 2), 'utf8');
+    console.log(pc.green(`\n✔ Batch JSON report exported to: ${jsonOutputPath}`));
+  }
+
+  const markdownOutputPath = resolveExportFilePath(
+    options.markdown,
+    formats.has('md'),
+    outputDir,
+    'agentlens-batch-report.md'
+  );
+  if (markdownOutputPath) {
+    fs.mkdirSync(path.dirname(markdownOutputPath), { recursive: true });
+    fs.writeFileSync(markdownOutputPath, markdown, 'utf8');
+    console.log(pc.green(`✔ Executive Markdown report exported to: ${markdownOutputPath}`));
+  }
+
+  const sarifOutputPath = resolveExportFilePath(
+    options.sarif,
+    formats.has('sarif'),
+    outputDir,
+    'agentlens-batch.sarif'
+  );
+  if (sarifOutputPath) {
+    const succeededReports = batchReport.pages
+      .map((p) => p.report)
+      .filter((r): r is AgentLensReport => Boolean(r));
+    const sarif = generateBatchSarifReport(succeededReports);
+    fs.mkdirSync(path.dirname(sarifOutputPath), { recursive: true });
+    fs.writeFileSync(sarifOutputPath, JSON.stringify(sarif, null, 2), 'utf8');
+    console.log(pc.green(`✔ Batch SARIF v2.1.0 log exported to: ${sarifOutputPath}`));
+  }
+
+  if (options.badge !== false) {
+    const badgePath = path.join(outputDir, 'agentlens-badge.svg');
+    fs.mkdirSync(path.dirname(badgePath), { recursive: true });
+    fs.writeFileSync(
+      badgePath,
+      generateSvgBadge(batchReport.medianSFetch, { label: 'Domain GEO' }),
+      'utf8'
+    );
+    console.log(pc.gray(`\n✔ Dynamic SVG domain badge saved to: ${badgePath}`));
+  }
+
+  if (writeGitHubStepSummary(markdown)) {
+    console.log(pc.green('✔ GitHub Actions Step Summary updated ($GITHUB_STEP_SUMMARY).'));
+  }
+
+  const failureReasons: string[] = [];
+  if (batchReport.auditedCount === 0) {
+    failureReasons.push('Zero sitemap pages completed auditing successfully.');
+  }
+  if (batchReport.medianSFetch < threshold) {
+    failureReasons.push(
+      `Domain Median S_fetch (${batchReport.medianSFetch}) is below required threshold (${threshold}).`
+    );
+  }
+  const hardGatePages = batchReport.pages.filter(
+    (p) => p.report && p.report.hardGatesTriggered.length > 0
+  );
+  if (hardGatePages.length > 0) {
+    failureReasons.push(
+      `${hardGatePages.length} page(s) triggered hard CI gates.`
+    );
+  }
+
+  const passed = failureReasons.length === 0;
+  console.log('\n' + '─'.repeat(64));
+  if (!passed) {
+    for (const reason of failureReasons) {
+      console.error(pc.red(`✖ Batch Audit FAILED: ${reason}`));
+    }
+    console.error('');
+    if (options.exitOnFail !== false) {
+      process.exit(1);
+    }
+  } else {
+    console.log(
+      pc.green(
+        `✔ Batch Audit PASSED: Domain Median S_fetch (${batchReport.medianSFetch}) meets threshold (${threshold}).\n`
+      )
+    );
+  }
+
+  const representativeReport: AgentLensReport =
+    batchReport.pages.find((p) => p.report)?.report ?? {
+      targetUrl: batchReport.sitemapSource,
+      auditedAt: batchReport.generatedAt,
+      durationMs: batchReport.durationMs,
+      sFetch: batchReport.medianSFetch,
+      sRender: batchReport.averageSRender,
+      blindnessGap: batchReport.averageBlindnessGap,
+      status: passed ? 'pass' : 'fail',
+      hardGatesTriggered: [],
+      pillars: {
+        robots: { score: 0, weight: 0.15, deductions: [], passedChecks: [] },
+        renderParity: { score: 0, weight: 0.25, deductions: [], passedChecks: [] },
+        quotability: { score: 0, weight: 0.15, deductions: [], passedChecks: [] },
+        jsonld: { score: 0, weight: 0.15, deductions: [], passedChecks: [] },
+        entityFreshness: { score: 0, weight: 0.1, deductions: [], passedChecks: [] },
+        negativeBoundaries: { score: 0, weight: 0.1, deductions: [], passedChecks: [] },
+        continuity: { score: 0, weight: 0.1, deductions: [], passedChecks: [] },
+      },
+      ghostElements: [],
+      deductions: [],
+    };
+
+  return {
+    report: representativeReport,
+    passed,
+    markdown,
+    failureReasons,
+    batchReport,
+  };
+}
+
 export async function auditCommand(
-  urlOrPath: string,
+  urlOrPath: string | undefined,
   options: AuditCommandOptions
 ): Promise<AuditCommandResult> {
   const parsedThreshold = options.threshold !== undefined ? parseInt(options.threshold, 10) : 80;
   const threshold = Number.isNaN(parsedThreshold) ? 80 : parsedThreshold;
 
+  if (options.sitemap) {
+    return runSitemapBatchAudit(urlOrPath, options, threshold);
+  }
+
+  if (!urlOrPath || urlOrPath.trim().length === 0) {
+    const errMsg = 'Missing target URL/HTML path or --sitemap <url-or-file>.';
+    console.error(pc.red(`✖ ${errMsg}`));
+    if (options.exitOnFail !== false) {
+      process.exit(1);
+    }
+    throw new Error(errMsg);
+  }
+
   const parsedMaxGap =
     options.maxGapIncrease !== undefined ? Number(options.maxGapIncrease) : 10;
   const maxGapIncrease = Number.isNaN(parsedMaxGap) ? 10 : parsedMaxGap;
+  const formats = parseExportFormats(options.format);
+  const outputDir = resolveOutputDir(options.output);
+  const fetchFn = options.fetchFn ?? globalThis.fetch;
 
   console.log(pc.bold(pc.cyan(`\n🔍 AgentLens — Auditing Target: ${pc.underline(urlOrPath)}\n`)));
 
@@ -114,7 +464,7 @@ export async function auditCommand(
   } else {
     // Remote HTTP / HTTPS URL
     try {
-      const res = await fetch(urlOrPath, {
+      const res = await fetchFn(urlOrPath, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; AgentLens-AuditBot/1.0; +https://agentlens.dev)',
           'Cache-Control': 'no-cache, no-store',
@@ -135,7 +485,7 @@ export async function auditCommand(
     // Fetch robots.txt
     try {
       const urlObj = new URL(urlOrPath);
-      const robotsRes = await fetch(`${urlObj.origin}/robots.txt`, {
+      const robotsRes = await fetchFn(`${urlObj.origin}/robots.txt`, {
         headers: { 'User-Agent': 'AgentLens-AuditBot/1.0' },
       });
       if (robotsRes.ok) {
@@ -165,26 +515,7 @@ export async function auditCommand(
     }
   }
 
-  // Load facts.config.json next to local HTML file first, then project root
-  let ncsConfig: FactsConfig['ncs'] | undefined;
-  const candidateConfigs = isLocalFile
-    ? [path.join(path.dirname(localFilePath), 'facts.config.json'), path.join(process.cwd(), 'facts.config.json')]
-    : [path.join(process.cwd(), 'facts.config.json')];
-
-  for (const configPath of candidateConfigs) {
-    if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
-      try {
-        const cfg = JSON.parse(fs.readFileSync(configPath, 'utf8')) as FactsConfig;
-        if (cfg.ncs) {
-          ncsConfig = cfg.ncs;
-          console.log(pc.gray(`  Loaded NCS boundaries from: ${path.relative(process.cwd(), configPath) || 'facts.config.json'}`));
-          break;
-        }
-      } catch {
-        // ignore invalid config
-      }
-    }
-  }
+  const ncsConfig = loadNcsConfig(isLocalFile ? localFilePath : undefined);
 
   // Execute deterministic scorer
   const report = auditAndScore({
@@ -205,19 +536,8 @@ export async function auditCommand(
   }
 
   // Print Header Scores
-  const fetchBadge =
-    report.sFetch >= 80
-      ? pc.bgGreen(pc.black(` S_fetch: ${report.sFetch}/100 `))
-      : report.sFetch >= 60
-        ? pc.bgYellow(pc.black(` S_fetch: ${report.sFetch}/100 `))
-        : pc.bgRed(pc.white(` S_fetch: ${report.sFetch}/100 `));
-
-  const renderBadge =
-    report.sRender >= 80
-      ? pc.bgGreen(pc.black(` S_render: ${report.sRender}/100 `))
-      : report.sRender >= 60
-        ? pc.bgYellow(pc.black(` S_render: ${report.sRender}/100 `))
-        : pc.bgRed(pc.white(` S_render: ${report.sRender}/100 `));
+  const fetchBadge = formatScoreBadge('S_fetch', report.sFetch);
+  const renderBadge = formatScoreBadge('S_render', report.sRender);
 
   const gapBadge =
     report.blindnessGap > 15
@@ -286,17 +606,28 @@ export async function auditCommand(
     console.log(pc.bold(pc.red(`\n🛑 Hard Gates Triggered: ${report.hardGatesTriggered.join(', ')}`)));
   }
 
-  // Build GitHub Flavored Markdown Summary (used for --markdown and GITHUB_STEP_SUMMARY)
-  const markdown = generateGitHubSummaryMarkdown(report, {
+  const markdownOptions = {
     threshold,
     baseline: comparison,
     renderMode: renderedVia,
     includeCommentMarker: Boolean(options.commentMarker),
     commentKey: options.commentKey,
-  });
+  };
+
+  // Emit agency executive Markdown with exact code snippets when --format md or --output is used;
+  // keep standard GitHub Step Summary / Sticky PR comment format when called without --format.
+  const markdown =
+    formats.has('md') || Boolean(options.output)
+      ? generateExecutiveSingleMarkdownReport(report, markdownOptions)
+      : generateGitHubSummaryMarkdown(report, markdownOptions);
 
   // Export JSON Report if requested
-  const jsonOutputPath = resolveOutputPath(options.json, 'agentlens-report.json');
+  const jsonOutputPath = resolveExportFilePath(
+    options.json,
+    formats.has('json'),
+    outputDir,
+    'agentlens-report.json'
+  );
   if (jsonOutputPath) {
     fs.mkdirSync(path.dirname(jsonOutputPath), { recursive: true });
     fs.writeFileSync(jsonOutputPath, JSON.stringify(report, null, 2), 'utf8');
@@ -304,7 +635,12 @@ export async function auditCommand(
   }
 
   // Export Markdown Summary if requested
-  const markdownOutputPath = resolveOutputPath(options.markdown, 'agentlens-summary.md');
+  const markdownOutputPath = resolveExportFilePath(
+    options.markdown,
+    formats.has('md'),
+    outputDir,
+    'agentlens-summary.md'
+  );
   if (markdownOutputPath) {
     fs.mkdirSync(path.dirname(markdownOutputPath), { recursive: true });
     fs.writeFileSync(markdownOutputPath, markdown, 'utf8');
@@ -314,12 +650,19 @@ export async function auditCommand(
   // Generate SVG Badge unless --no-badge
   if (options.badge !== false) {
     const svgBadge = generateSvgBadge(report.sFetch);
-    fs.writeFileSync(path.join(process.cwd(), 'agentlens-badge.svg'), svgBadge, 'utf8');
-    console.log(pc.gray(`\n✔ Dynamic SVG README badge saved to: agentlens-badge.svg`));
+    const badgePath = path.join(outputDir, 'agentlens-badge.svg');
+    fs.mkdirSync(path.dirname(badgePath), { recursive: true });
+    fs.writeFileSync(badgePath, svgBadge, 'utf8');
+    console.log(pc.gray(`\n✔ Dynamic SVG README badge saved to: ${badgePath}`));
   }
 
   // SARIF Output
-  const sarifOutputPath = resolveOutputPath(options.sarif, 'agentlens.sarif');
+  const sarifOutputPath = resolveExportFilePath(
+    options.sarif,
+    formats.has('sarif'),
+    outputDir,
+    'agentlens.sarif'
+  );
   if (sarifOutputPath) {
     const sarif = generateSarifReport(report);
     fs.mkdirSync(path.dirname(sarifOutputPath), { recursive: true });
