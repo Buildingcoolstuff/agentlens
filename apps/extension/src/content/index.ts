@@ -9,12 +9,22 @@
 
 import type { GhostElement } from '@agentlens/schema';
 
-let highlightedElements: HTMLElement[] = [];
-let floatingTooltips: HTMLElement[] = [];
+interface AgentLensContentWindow extends Window {
+  __AGENTLENS_CONTENT_LOADED__?: boolean;
+}
 
-// Inject pulsing animation styles
-const styleEl = document.createElement('style');
-styleEl.textContent = `
+const agentLensWin = window as AgentLensContentWindow;
+
+if (!agentLensWin.__AGENTLENS_CONTENT_LOADED__) {
+  agentLensWin.__AGENTLENS_CONTENT_LOADED__ = true;
+
+  let highlightedElements: HTMLElement[] = [];
+  let floatingTooltips: HTMLElement[] = [];
+
+  if (!document.getElementById('agentlens-ghost-styles')) {
+    const styleEl = document.createElement('style');
+    styleEl.id = 'agentlens-ghost-styles';
+    styleEl.textContent = `
   @keyframes agentlensGhostPulse {
     0% { box-shadow: 0 0 0 2px #ef4444, 0 0 10px rgba(239, 68, 68, 0.5); }
     50% { box-shadow: 0 0 0 3px #f87171, 0 0 20px rgba(239, 68, 68, 0.8); }
@@ -43,9 +53,10 @@ styleEl.textContent = `
     pointer-events: none !important;
   }
 `;
-document.head?.appendChild(styleEl);
+    document.head?.appendChild(styleEl);
+  }
 
-function clearHighlights() {
+  function clearHighlights() {
   for (const el of highlightedElements) {
     el.classList.remove('agentlens-ghost-highlight');
   }
@@ -159,3 +170,4 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return false;
 });
+}

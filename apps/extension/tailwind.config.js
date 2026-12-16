@@ -3,6 +3,7 @@ export default {
   content: [
     './popup.html',
     './devtools.html',
+    './panel.html',
     './src/**/*.{js,ts,jsx,tsx}',
   ],
   theme: {

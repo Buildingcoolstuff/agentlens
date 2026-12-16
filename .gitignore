@@ -14,6 +14,7 @@ out
 
 # Extension builds
 apps/extension/dist
+apps/extension/dist-package
 
 # Logs
 logs
