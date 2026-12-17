@@ -11,6 +11,8 @@ import {
   generateSvgBadge,
   generateUnavailableBadge,
   buildShieldsEndpointJson,
+  isSafePublicHostname,
+  validatePublicHttpUrl,
 } from '../src/index.js';
 import type { NegativeConstraintSchemaV1Type } from '@agentlens/schema';
 
@@ -462,5 +464,103 @@ describe('Dynamic SVG Badge Generator & Shields.io Endpoint (Issue #37)', () => 
       message: '45/100',
       color: 'red',
     });
+  });
+});
+
+describe('Red-Team Security & Edge-Case Hardening (@agentlens/core)', () => {
+  it('blocks trailing-dot localhost, CGNAT, obfuscated numeric/IPv4-mapped IPv6, creds, and non-standard ports', () => {
+    expect(isSafePublicHostname('localhost.')).toBe(false);
+    expect(isSafePublicHostname('100.64.0.1')).toBe(false);
+    expect(isSafePublicHostname('0x7f000001')).toBe(false);
+    expect(isSafePublicHostname('2130706433')).toBe(false);
+    expect(isSafePublicHostname('::ffff:127.0.0.1')).toBe(false);
+    expect(isSafePublicHostname('64:ff9b::7f00:1')).toBe(false);
+    expect(isSafePublicHostname('example.com')).toBe(true);
+
+    expect(() => validatePublicHttpUrl('https://user:pass@example.com/')).toThrow(/credentials/i);
+    expect(() => validatePublicHttpUrl('https://example.com:8443/')).toThrow(/Port/);
+    expect(validatePublicHttpUrl('https://example.com/docs').toString()).toBe('https://example.com/docs');
+  });
+
+  it('handles NaN scores, invalid hex colors, UTF-8 BOM + duplicate robots groups, and linear wildcard matching', () => {
+    const nanSvg = generateSvgBadge(Number.NaN);
+    expect(nanSvg).toContain('#64748b');
+    expect(nanSvg).toContain('unavailable');
+    expect(buildShieldsEndpointJson(Number.NaN).color).toBe('lightgrey');
+
+    const safeColorSvg = generateSvgBadge(92, { color: 'red" onload="alert(1)' });
+    expect(safeColorSvg).not.toContain('onload=');
+
+    const bomMergedRobots =
+      '\uFEFFUser-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: OAI-SearchBot\nDisallow: /private/\n';
+    const parsed = parseRobotsTxt(bomMergedRobots);
+    expect(checkBotPath(parsed, 'OAI-SearchBot', '/private/secret').allowed).toBe(false);
+
+    const evilPatternRobots = 'User-agent: *\nDisallow: /*a*a*a*a*a*a*a*a*a*a*b$\n';
+    const evilParsed = parseRobotsTxt(evilPatternRobots);
+    const nonMatchingLong = '/' + 'a'.repeat(500) + 'c';
+    expect(checkBotPath(evilParsed, 'OAI-SearchBot', nonMatchingLong).allowed).toBe(true);
+  });
+
+  it('preserves $0 offers in JSON-LD, avoids prototype pollution, enforces negated NCS checks, and gates empty HTML', () => {
+    const htmlWithZeroPriceAndProto = `<!doctype html><html><head>
+      <script type="application/ld+json">
+      {"@context":"https://schema.org","@graph":[
+        {"@type":"constructor","name":"Starter"},
+        {"@type":"Product","name":"Starter","offers":[{"@type":"Offer","price":0,"priceCurrency":"USD"}]}
+      ]}
+      </script>
+    </head><body><h1>Starter</h1><p>Starter Free tier costs $0 USD forever.</p></body></html>`;
+
+    const jsonld = auditJsonLd(htmlWithZeroPriceAndProto, 'Starter Free tier costs $0 USD forever.');
+    expect(jsonld.hasJsonLd).toBe(true);
+    expect(jsonld.nodes.find((n) => n.type === 'Product')?.price).toBe(0);
+    expect(jsonld.nodes.some((n) => n.type === 'constructor')).toBe(true);
+    expect(jsonld.duplicateTypes).toEqual([]);
+    expect(jsonld.visibleParityScore).toBe(100);
+
+    const ncs: NegativeConstraintSchemaV1Type = {
+      schemaVersion: 'ncs:v1',
+      constraints: [
+        {
+          id: 'nc-1',
+          capability: 'offline-mode',
+          value: false,
+          modality: 'cannot',
+          statement: 'No. AgentLens cannot work offline without network connectivity.',
+          asOf: '2026-10-01',
+          reviewBy: '2027-12-31',
+          aliases: ['work offline'],
+        },
+        {
+          id: 'nc-2',
+          capability: 'cloud-gpu',
+          value: false,
+          modality: 'does-not',
+          statement: 'No. AgentLens does not require external GPU clusters.',
+          asOf: '2026-10-01',
+          reviewBy: '2027-12-31',
+          aliases: ['gpu cluster'],
+        },
+      ],
+      closedWorld: [],
+    };
+
+    const negatedClaim = verifyClaimAgainstNcs('Our app cannot work offline in airplane mode.', ncs);
+    expect(negatedClaim.status).toBe('supported');
+
+    const contradictingSecond = verifyClaimAgainstNcs(
+      'Our app cannot work offline, and requires a gpu cluster.',
+      ncs
+    );
+    expect(contradictingSecond.status).toBe('contradicted');
+    expect(contradictingSecond.matchedConstraint?.id).toBe('nc-2');
+
+    const emptyReport = auditAndScore({
+      targetUrl: 'https://example.com',
+      rawHtml: '<html><body></body></html>',
+      hydratedHtml: '<html><body></body></html>',
+    });
+    expect(emptyReport.hardGatesTriggered).toContain('NO_VISIBLE_CONTENT');
   });
 });

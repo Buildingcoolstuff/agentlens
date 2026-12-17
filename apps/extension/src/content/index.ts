@@ -2,7 +2,7 @@
  * AgentLens Content Script (content/index.ts)
  *
  * Runs directly on the target webpage:
- *  - Provides live hydrated DOM
+ *  - Provides live hydrated DOM (stripped of AgentLens diagnostic overlays)
  *  - Renders visual pulsing neon red overlay for Ghost Elements
  *  - Scrapes DOM entities for 1-click Handoff Fix Bundle
  */
@@ -57,117 +57,154 @@ if (!agentLensWin.__AGENTLENS_CONTENT_LOADED__) {
   }
 
   function clearHighlights() {
-  for (const el of highlightedElements) {
-    el.classList.remove('agentlens-ghost-highlight');
+    for (const el of highlightedElements) {
+      el.classList.remove('agentlens-ghost-highlight');
+    }
+    for (const tooltip of floatingTooltips) {
+      tooltip.remove();
+    }
+    highlightedElements = [];
+    floatingTooltips = [];
   }
-  for (const tooltip of floatingTooltips) {
-    tooltip.remove();
-  }
-  highlightedElements = [];
-  floatingTooltips = [];
-}
 
-function highlightGhosts(ghosts: GhostElement[]) {
-  clearHighlights();
+  function highlightGhosts(ghosts: GhostElement[]) {
+    clearHighlights();
+    if (!document.body) return;
 
-  for (const ghost of ghosts) {
-    try {
-      let target: HTMLElement | null = null;
-      if (ghost.selector) {
-        target = document.querySelector(ghost.selector);
-      }
-
-      // If selector fails, search by exact text snippet
-      if (!target && ghost.text) {
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
-        let node: Node | null;
-        while ((node = walker.nextNode())) {
-          const el = node as HTMLElement;
-          if (el.children.length === 0 && el.textContent?.trim() === ghost.text.trim()) {
-            target = el;
-            break;
+    for (const ghost of ghosts) {
+      try {
+        let target: HTMLElement | null = null;
+        if (ghost.selector) {
+          const candidate = document.querySelector<HTMLElement>(ghost.selector);
+          const ghostText = ghost.text?.trim();
+          if (
+            candidate &&
+            (!ghostText ||
+              candidate.textContent?.toLowerCase().includes(ghostText.slice(0, 40).toLowerCase()))
+          ) {
+            target = candidate;
           }
         }
-      }
 
-      if (target) {
-        target.classList.add('agentlens-ghost-highlight');
-        highlightedElements.push(target);
+        // If selector fails or text mismatched, search leaf element by text snippet
+        if (!target && ghost.text) {
+          const needle = ghost.text.trim();
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+          let node: Node | null;
+          while ((node = walker.nextNode())) {
+            const el = node as HTMLElement;
+            if (el.children.length === 0 && el.textContent?.trim() === needle) {
+              target = el;
+              break;
+            }
+          }
+        }
 
-        const badge = document.createElement('div');
-        badge.className = 'agentlens-ghost-badge';
-        badge.textContent = `GHOST: ${ghost.category.toUpperCase()} (${ghost.reason.slice(0, 40)}...)`;
-        target.appendChild(badge);
-        floatingTooltips.push(badge);
+        if (target) {
+          target.classList.add('agentlens-ghost-highlight');
+          highlightedElements.push(target);
+
+          const badge = document.createElement('div');
+          badge.className = 'agentlens-ghost-badge';
+          badge.textContent = `GHOST: ${ghost.category.toUpperCase()} (${ghost.reason.slice(0, 40)}...)`;
+          target.appendChild(badge);
+          floatingTooltips.push(badge);
+        }
+      } catch {
+        // Ignore invalid DOM selectors
       }
-    } catch {
-      // Ignore invalid DOM selectors
     }
   }
-}
 
-function scrapeLiveFacts() {
-  const title = document.title || '';
-  const h1 = document.querySelector('h1')?.textContent?.trim() || title;
-  const metaDesc = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
-
-  // Extract prices
-  const priceMatches: string[] = [];
-  const text = document.body.innerText || '';
-  const prices = text.match(/(?:[\$₹€£]\s*\d+(?:\.\d{2})?)/g) || [];
-  for (const p of prices) {
-    if (!priceMatches.includes(p)) priceMatches.push(p);
+  function getCleanHydratedHtml(): string {
+    const clone = document.documentElement.cloneNode(true) as HTMLElement;
+    clone.querySelector('#agentlens-ghost-styles')?.remove();
+    clone.querySelectorAll('.agentlens-ghost-badge').forEach((el) => el.remove());
+    clone
+      .querySelectorAll('.agentlens-ghost-highlight')
+      .forEach((el) => el.classList.remove('agentlens-ghost-highlight'));
+    return clone.outerHTML;
   }
 
-  // Detect platform
-  let platform = 'Static HTML';
-  if (document.getElementById('__NEXT_DATA__') || document.querySelector('script[src*="_next"]')) {
-    platform = 'Next.js';
-  } else if ((window as unknown as { Shopify?: unknown }).Shopify || document.querySelector('link[href*="cdn.shopify.com"]')) {
-    platform = 'Shopify';
-  } else if (document.querySelector('meta[name="generator"][content*="WordPress"]') || document.querySelector('link[href*="wp-content"]')) {
-    platform = 'WordPress';
-  } else if (document.querySelector('astro-island') || document.querySelector('html[data-astro]')) {
-    platform = 'Astro';
-  }
+  function scrapeLiveFacts() {
+    const title = document.title || '';
+    const h1 = document.querySelector('h1')?.textContent?.trim() || title;
+    const metaDesc =
+      document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
 
-  return {
-    title,
-    h1,
-    metaDesc,
-    prices: priceMatches.slice(0, 5),
-    platform,
-    url: window.location.href,
-  };
-}
+    // Extract prices including thousands commas
+    const priceMatches: string[] = [];
+    const text = document.body?.innerText || '';
+    const prices = text.match(/(?:[$₹€£]\s*\d[\d,]*(?:\.\d{1,2})?)/g) || [];
+    for (const p of prices) {
+      if (!priceMatches.includes(p)) priceMatches.push(p);
+    }
 
-// Chrome message listener
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === 'GET_DOM') {
-    sendResponse({
-      html: document.documentElement.outerHTML,
+    // Detect platform
+    let platform = 'Static HTML';
+    if (
+      document.getElementById('__NEXT_DATA__') ||
+      document.querySelector('script[src*="_next"]')
+    ) {
+      platform = 'Next.js';
+    } else if (
+      (window as unknown as { Shopify?: unknown }).Shopify ||
+      document.querySelector('link[href*="cdn.shopify.com"]')
+    ) {
+      platform = 'Shopify';
+    } else if (
+      document.querySelector('meta[name="generator"][content*="WordPress"]') ||
+      document.querySelector('link[href*="wp-content"]')
+    ) {
+      platform = 'WordPress';
+    } else if (document.querySelector('astro-island') || document.querySelector('html[data-astro]')) {
+      platform = 'Astro';
+    }
+
+    return {
+      title,
+      h1,
+      metaDesc,
+      prices: priceMatches.slice(0, 5),
+      platform,
       url: window.location.href,
-    });
-    return true;
+    };
   }
 
-  if (message.type === 'HIGHLIGHT_GHOSTS') {
-    highlightGhosts(message.ghosts || []);
-    sendResponse({ success: true, count: highlightedElements.length });
-    return true;
-  }
+  // Chrome message listener — verify extension sender identity
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (sender.id && chrome.runtime?.id && sender.id !== chrome.runtime.id) {
+      return false;
+    }
+    if (!message || typeof message !== 'object') {
+      return false;
+    }
 
-  if (message.type === 'CLEAR_GHOSTS') {
-    clearHighlights();
-    sendResponse({ success: true });
-    return true;
-  }
+    if (message.type === 'GET_DOM') {
+      sendResponse({
+        html: getCleanHydratedHtml(),
+        url: window.location.href,
+      });
+      return true;
+    }
 
-  if (message.type === 'SCRAPE_PAGE_FACTS') {
-    sendResponse(scrapeLiveFacts());
-    return true;
-  }
+    if (message.type === 'HIGHLIGHT_GHOSTS') {
+      highlightGhosts(Array.isArray(message.ghosts) ? message.ghosts : []);
+      sendResponse({ success: true, count: highlightedElements.length });
+      return true;
+    }
 
-  return false;
-});
+    if (message.type === 'CLEAR_GHOSTS') {
+      clearHighlights();
+      sendResponse({ success: true });
+      return true;
+    }
+
+    if (message.type === 'SCRAPE_PAGE_FACTS') {
+      sendResponse(scrapeLiveFacts());
+      return true;
+    }
+
+    return false;
+  });
 }

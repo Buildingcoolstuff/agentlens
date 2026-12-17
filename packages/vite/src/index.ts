@@ -12,6 +12,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite';
 import type { AgentLensReport } from '@agentlens/schema';
 import {
+  generateJsonLdGraph,
+  generateLlmsTxt,
+} from '@agentlens/core';
+import {
   AgentLensBuildError,
   auditHtmlArtifact,
   compileFactsArtifacts,
@@ -78,16 +82,14 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
 
     buildStart() {
       const targetPublicDir =
-        typeof resolvedPublicDir === 'string'
-          ? resolvedPublicDir
-          : path.join(resolvedRoot, 'public');
+        typeof resolvedPublicDir === 'string' ? resolvedPublicDir : undefined;
 
       lastBuildResult = validateAndCompileBuild({
         ...options,
         cwd: resolvedRoot,
-        publicDir: targetPublicDir,
-        emitLlmsTxt: options.emitLlmsTxt ?? true,
-        emitBrandFacts: options.emitBrandFacts ?? true,
+        publicDir: targetPublicDir ?? resolvedOutDir,
+        emitLlmsTxt: targetPublicDir ? (options.emitLlmsTxt ?? true) : false,
+        emitBrandFacts: targetPublicDir ? (options.emitBrandFacts ?? true) : false,
         emitComponents: options.emitComponents ?? false,
       });
 
@@ -115,15 +117,17 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
         if (path.resolve(changedPath) === configFile) {
           try {
             const targetPublicDir =
-              typeof resolvedPublicDir === 'string'
-                ? resolvedPublicDir
-                : path.join(resolvedRoot, 'public');
+              typeof resolvedPublicDir === 'string' ? resolvedPublicDir : undefined;
             lastBuildResult = validateAndCompileBuild({
               ...options,
               cwd: resolvedRoot,
-              publicDir: targetPublicDir,
+              publicDir: targetPublicDir ?? resolvedOutDir,
+              emitLlmsTxt: targetPublicDir ? (options.emitLlmsTxt ?? true) : false,
+              emitBrandFacts: targetPublicDir ? (options.emitBrandFacts ?? true) : false,
             });
           } catch (err) {
+            // Invalidate cached result on config error so dev middleware does not serve stale facts
+            lastBuildResult = null;
             server.config.logger.error(
               err instanceof Error ? err.message : String(err)
             );
@@ -134,23 +138,35 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
       server.middlewares.use(
         (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
         const urlPath = req.url?.split('?')[0];
-        if (
-          urlPath === '/llms.txt' &&
-          lastBuildResult?.llmsTxtPath &&
-          fs.existsSync(lastBuildResult.llmsTxtPath)
-        ) {
-          res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.end(fs.readFileSync(lastBuildResult.llmsTxtPath, 'utf8'));
-          return;
+        if (urlPath === '/llms.txt' && (options.emitLlmsTxt ?? true)) {
+          if (lastBuildResult?.llmsTxtPath && fs.existsSync(lastBuildResult.llmsTxtPath)) {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.end(fs.readFileSync(lastBuildResult.llmsTxtPath, 'utf8'));
+            return;
+          }
+          if (lastBuildResult?.config && resolvedPublicDir === false) {
+            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+            res.end(generateLlmsTxt(lastBuildResult.config, lastBuildResult.gitTimestamp ?? new Date().toISOString()));
+            return;
+          }
         }
-        if (
-          urlPath === '/.well-known/brand-facts.json' &&
-          lastBuildResult?.brandFactsPath &&
-          fs.existsSync(lastBuildResult.brandFactsPath)
-        ) {
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(fs.readFileSync(lastBuildResult.brandFactsPath, 'utf8'));
-          return;
+        if (urlPath === '/.well-known/brand-facts.json' && (options.emitBrandFacts ?? true)) {
+          if (lastBuildResult?.brandFactsPath && fs.existsSync(lastBuildResult.brandFactsPath)) {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(fs.readFileSync(lastBuildResult.brandFactsPath, 'utf8'));
+            return;
+          }
+          if (lastBuildResult?.config && resolvedPublicDir === false) {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify(
+                { ...lastBuildResult.config, compiledAt: lastBuildResult.gitTimestamp ?? new Date().toISOString(), jsonLd: generateJsonLdGraph(lastBuildResult.config, lastBuildResult.gitTimestamp ?? new Date().toISOString()) },
+                null,
+                2
+              )
+            );
+            return;
+          }
         }
         next();
       });
@@ -159,7 +175,7 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
     closeBundle() {
       if (!isBuildCommand) return;
 
-      // Guarantee compiled artifacts exist inside outDir even when publicDir is disabled
+      // Guarantee compiled artifacts exist inside outDir even when publicDir is disabled (without creating public/)
       if (lastBuildResult?.status === 'compiled' && lastBuildResult.config) {
         const emitLlms = options.emitLlmsTxt ?? true;
         const emitFacts = options.emitBrandFacts ?? true;
@@ -172,8 +188,8 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
             publicDir:
               typeof resolvedPublicDir === 'string'
                 ? resolvedPublicDir
-                : path.join(resolvedRoot, 'public'),
-            outDir: resolvedOutDir,
+                : resolvedOutDir,
+            outDir: typeof resolvedPublicDir === 'string' ? resolvedOutDir : undefined,
             emitLlmsTxt: emitLlms,
             emitBrandFacts: emitFacts,
             emitComponents: false,

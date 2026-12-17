@@ -3,7 +3,7 @@
   "name": "AgentLens — Open-Source GEO & Agentic Web Auditor",
   "version": "1.0.0",
   "description": "Dual-Score Engine, Visual Hydration Blindspot Overlay, and 1-Click Fix Bundle Handoff Exporter.",
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "scripting"],
   "host_permissions": ["<all_urls>"],
   "icons": {
     "16": "icons/icon16.png",

@@ -65,17 +65,27 @@ export function registerWebMcpBridge(): boolean {
           required: ['capability'],
         },
         handler: (args) => {
-          const cap = String(args['capability'] || '').toLowerCase();
-          const facts = factsGetter() as { ncs?: { constraints?: Array<{ capability: string; statement: string; value: boolean }> } };
-          const matched = facts.ncs?.constraints?.find((c) =>
-            c.capability.toLowerCase().includes(cap)
+          const cap = typeof args?.['capability'] === 'string' ? args['capability'].trim().toLowerCase() : '';
+          if (!cap) {
+            return {
+              supported: 'unknown',
+              message: 'Please provide a non-empty capability name to verify compatibility.',
+            };
+          }
+          const facts = factsGetter() as {
+            ncs?: { constraints?: Array<{ id?: string; capability: string; aliases?: string[]; statement: string; value: boolean }> };
+          };
+          const matched = facts.ncs?.constraints?.find(
+            (c) =>
+              c.capability.toLowerCase().includes(cap) ||
+              (Array.isArray(c.aliases) && c.aliases.some((a) => a.toLowerCase().includes(cap)))
           );
 
           if (matched) {
             return {
               supported: matched.value,
               statement: matched.statement,
-              boundaryId: (matched as { id?: string }).id,
+              boundaryId: matched.id,
             };
           }
           return {

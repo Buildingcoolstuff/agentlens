@@ -167,12 +167,21 @@ function getCommentMarker(commentKey?: string): string {
   if (!commentKey) {
     return STICKY_PR_COMMENT_MARKER;
   }
-  const safeKey = commentKey.replace(/[^a-zA-Z0-9._:/-]/g, '-');
+  const safeKey = commentKey.replace(/[^a-zA-Z0-9._:/-]/g, '-').replace(/-{2,}/g, '-');
   return `<!-- agentlens-pr-comment:${safeKey} -->`;
 }
 
 function escapeMarkdownText(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').trim();
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, '\\`')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .replace(/\r?\n/g, ' ')
+    .trim();
 }
 
 /**

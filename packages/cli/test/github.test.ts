@@ -393,4 +393,40 @@ describe('agentlens GitHub Action Helpers (Issue #34)', () => {
   it('normalizes local file URIs safely even outside POSIX separators', () => {
     expect(formatArtifactLocationUri('https://agentlens.dev/docs')).toBe('https://agentlens.dev/docs');
   });
+
+  it('hardens Action invocation, flag/output injection guards, and bot comment filtering', () => {
+    expect(() =>
+      buildCliArgs({
+        target: '--config=malicious.json',
+        reportPath: '/tmp/r.json',
+        markdownPath: '/tmp/m.md',
+      })
+    ).toThrow(/Invalid audit target/);
+
+    expect(() =>
+      resolveCliInvocation({
+        cwd: os.tmpdir(),
+        actionDir: os.tmpdir(),
+        version: '1.0.0 --shell',
+        existsSync: () => false,
+      })
+    ).toThrow(/Invalid agentlens-version/);
+
+    const tmpOut = fs.mkdtempSync(path.join(os.tmpdir(), 'agentlens-gh-out-'));
+    try {
+      const ghOutFile = path.join(tmpOut, 'github_output');
+      writeActionOutputs({ payload: 'ok\rnext=forged' }, ghOutFile);
+      const written = fs.readFileSync(ghOutFile, 'utf8');
+      expect(written).toMatch(/^payload<<EOF_/m);
+
+      // Untrusted user comment carrying sticky marker must not match ahead of bot ownership check
+      const untrustedComments = [
+        { id: 1, user: { type: 'User', login: 'attacker' }, body: `${STICKY_PR_COMMENT_MARKER}\nspoof` },
+        { id: 2, user: { type: 'Bot', login: 'github-actions[bot]' }, body: `${STICKY_PR_COMMENT_MARKER}\nreal` },
+      ];
+      expect(findStickyComment(untrustedComments)?.id).toBe(2);
+    } finally {
+      fs.rmSync(tmpOut, { recursive: true, force: true });
+    }
+  });
 });

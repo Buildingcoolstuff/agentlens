@@ -37,10 +37,12 @@ export async function resolveWikidataEntity(
         },
       });
 
-      clearTimeout(timeout);
-
       if (res.status === 429) {
-        // Rate limited — back off exponentially
+        try {
+          await res.body?.cancel();
+        } catch {
+          // ignore
+        }
         if (attempt < retries) {
           await new Promise((r) => setTimeout(r, 1000 * Math.pow(2, attempt)));
           continue;
@@ -49,7 +51,15 @@ export async function resolveWikidataEntity(
       }
 
       if (!res.ok) {
-        if (attempt < retries) continue;
+        try {
+          await res.body?.cancel();
+        } catch {
+          // ignore
+        }
+        if (attempt < retries) {
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+          continue;
+        }
         return null;
       }
 
@@ -57,22 +67,23 @@ export async function resolveWikidataEntity(
         search?: Array<{ id: string; label: string; description?: string }>;
       };
 
-      if (data.search && data.search.length > 0) {
-        const best = data.search[0]!;
+      const validItem = data.search?.find((item) => /^Q\d+$/.test(item?.id ?? ''));
+      if (validItem) {
         return {
-          id: best.id,
-          label: best.label,
-          description: best.description || '',
-          uri: `https://www.wikidata.org/entity/${best.id}`,
+          id: validItem.id,
+          label: validItem.label,
+          description: validItem.description || '',
+          uri: `https://www.wikidata.org/entity/${validItem.id}`,
         };
       }
 
       return null;
     } catch {
-      clearTimeout(timeout);
       if (attempt < retries) {
         await new Promise((r) => setTimeout(r, 500 * Math.pow(2, attempt)));
       }
+    } finally {
+      clearTimeout(timeout);
     }
   }
 

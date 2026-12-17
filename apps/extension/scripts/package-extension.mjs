@@ -32,15 +32,22 @@ export function crc32(buffer) {
 }
 
 /**
- * Pure-Node ZIP builder (PKZIP 2.0 compatible) requiring zero OS zip binaries.
+ * Pure-Node deterministic ZIP builder (PKZIP 2.0 compatible) requiring zero OS zip binaries.
  */
 export function createZipBuffer(entries) {
+  const normalizedEntries = [...entries]
+    .map((entry) => ({
+      cleanName: entry.name.replace(/\\/g, '/').replace(/^\/+/, ''),
+      data: entry.data,
+    }))
+    .sort((a, b) => a.cleanName.localeCompare(b.cleanName));
+
   const localChunks = [];
   const centralChunks = [];
   let offset = 0;
 
-  for (const entry of entries) {
-    const cleanName = entry.name.replace(/\\/g, '/').replace(/^\/+/, '');
+  for (const entry of normalizedEntries) {
+    const cleanName = entry.cleanName;
     const nameBuf = Buffer.from(cleanName, 'utf8');
     const rawData = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data);
     const compressedData = zlib.deflateRawSync(rawData);
@@ -91,8 +98,8 @@ export function createZipBuffer(entries) {
   eocd.writeUInt32LE(0x06054b50, 0); // End of central directory signature
   eocd.writeUInt16LE(0, 4); // disk number
   eocd.writeUInt16LE(0, 6); // start disk
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt16LE(normalizedEntries.length, 8);
+  eocd.writeUInt16LE(normalizedEntries.length, 10);
   eocd.writeUInt32LE(centralDirBuffer.length, 12);
   eocd.writeUInt32LE(offset, 16);
   eocd.writeUInt16LE(0, 20); // comment length
@@ -100,12 +107,20 @@ export function createZipBuffer(entries) {
   return Buffer.concat([...localChunks, centralDirBuffer, eocd]);
 }
 
-function collectFilesRecursive(dirPath, baseDir = dirPath) {
+function collectFilesRecursive(dirPath, canonicalRoot, baseDir = dirPath) {
   const collected = [];
-  for (const item of fs.readdirSync(dirPath, { withFileTypes: true })) {
+  const items = fs.readdirSync(dirPath, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  for (const item of items) {
+    if (item.isSymbolicLink()) {
+      throw new Error(`Symbolic links are not permitted in extension dist bundle: ${item.name}`);
+    }
     const full = path.join(dirPath, item.name);
+    const realFull = fs.realpathSync(full);
+    if (realFull !== canonicalRoot && !realFull.startsWith(`${canonicalRoot}${path.sep}`)) {
+      throw new Error(`Extension bundle path escapes dist directory: ${full}`);
+    }
     if (item.isDirectory()) {
-      collected.push(...collectFilesRecursive(full, baseDir));
+      collected.push(...collectFilesRecursive(full, canonicalRoot, baseDir));
     } else if (item.isFile()) {
       collected.push({
         name: path.relative(baseDir, full).replace(/\\/g, '/'),
@@ -127,7 +142,18 @@ export function validateExtensionDist(distDir) {
     return { valid: false, errors: [`Missing manifest.json in ${distDir}`], manifest: null, totalBytes: 0, fileCount: 0 };
   }
 
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  let manifest;
+  try {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  } catch (err) {
+    return {
+      valid: false,
+      errors: [`Invalid JSON in manifest.json: ${err instanceof Error ? err.message : String(err)}`],
+      manifest: null,
+      totalBytes: 0,
+      fileCount: 0,
+    };
+  }
 
   if (manifest.manifest_version !== 3) {
     errors.push(`manifest_version must be 3 (received ${String(manifest.manifest_version)})`);
@@ -151,13 +177,24 @@ export function validateExtensionDist(distDir) {
   if (manifest.background?.scripts) {
     errors.push('MV2 background.scripts is unsupported; use MV3 background.service_worker');
   }
-  if (typeof manifest.content_security_policy === 'string' || JSON.stringify(manifest.content_security_policy ?? '').includes('unsafe-eval')) {
-    errors.push('MV3 forbids string CSP and unsafe-eval directives');
+  if (typeof manifest.content_security_policy === 'string') {
+    errors.push('MV3 forbids string content_security_policy');
+  } else if (manifest.content_security_policy && typeof manifest.content_security_policy === 'object') {
+    const extPagesCsp = String(manifest.content_security_policy.extension_pages ?? '');
+    if (
+      extPagesCsp.includes('unsafe-eval') ||
+      extPagesCsp.includes('unsafe-inline') ||
+      /https?:\/\//i.test(extPagesCsp)
+    ) {
+      errors.push('MV3 extension_pages CSP forbids unsafe-eval, unsafe-inline, and remote origins');
+    }
   }
 
   const requiredAssets = new Set(['panel.html']);
   if (manifest.action?.default_popup) requiredAssets.add(manifest.action.default_popup);
   if (manifest.devtools_page) requiredAssets.add(manifest.devtools_page);
+  if (manifest.options_page) requiredAssets.add(manifest.options_page);
+  if (manifest.options_ui?.page) requiredAssets.add(manifest.options_ui.page);
   if (manifest.background?.service_worker) requiredAssets.add(manifest.background.service_worker);
 
   if (manifest.icons) {
@@ -176,15 +213,45 @@ export function validateExtensionDist(distDir) {
       for (const cssFile of cs.css ?? []) requiredAssets.add(cssFile);
     }
   }
-
-  for (const relAsset of requiredAssets) {
-    const resolved = path.join(distDir, relAsset);
-    if (!fs.existsSync(resolved)) {
-      errors.push(`Referenced extension asset missing in dist: ${relAsset}`);
+  if (Array.isArray(manifest.web_accessible_resources)) {
+    for (const entry of manifest.web_accessible_resources) {
+      for (const resPath of entry.resources ?? []) {
+        if (typeof resPath === 'string' && !resPath.includes('*')) {
+          requiredAssets.add(resPath);
+        }
+      }
     }
   }
 
-  const files = collectFilesRecursive(distDir);
+  const canonicalDistDir = fs.realpathSync(distDir);
+  for (const relAsset of requiredAssets) {
+    const resolved = path.resolve(distDir, relAsset);
+    if (!fs.existsSync(resolved)) {
+      errors.push(`Referenced extension asset missing in dist: ${relAsset}`);
+      continue;
+    }
+    const realResolved = fs.realpathSync(resolved);
+    if (!realResolved.startsWith(`${canonicalDistDir}${path.sep}`) || !fs.statSync(resolved).isFile()) {
+      errors.push(`Referenced extension asset escapes dist or is not a file: ${relAsset}`);
+    }
+  }
+
+  let files = [];
+  try {
+    files = collectFilesRecursive(distDir, canonicalDistDir);
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
+  }
+
+  for (const file of files) {
+    if (file.name.endsWith('.html')) {
+      const htmlText = file.data.toString('utf8');
+      if (/<script\b[^>]*src=["']https?:\/\//i.test(htmlText)) {
+        errors.push(`MV3 forbids remote <script src="http(s)://..."> in ${file.name}`);
+      }
+    }
+  }
+
   const totalBytes = files.reduce((acc, f) => acc + f.data.length, 0);
   if (totalBytes > MAX_UNPACKED_BYTES) {
     errors.push(`Unpacked extension size (${totalBytes} bytes) exceeds 5 MB limit`);
@@ -205,7 +272,11 @@ export function validateExtensionDist(distDir) {
  */
 export function readPngDimensions(pngBuffer) {
   const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  if (pngBuffer.length < 24 || !pngBuffer.subarray(0, 8).equals(PNG_SIG)) {
+  if (
+    pngBuffer.length < 24 ||
+    !pngBuffer.subarray(0, 8).equals(PNG_SIG) ||
+    pngBuffer.subarray(12, 16).toString('ascii') !== 'IHDR'
+  ) {
     return null;
   }
   return {

@@ -7,6 +7,7 @@
  * dual-DOM diffing in the CLI (--render).
  */
 
+import { isSafePublicHostname } from '@agentlens/core';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 
 export interface RenderOptions {
@@ -50,9 +51,13 @@ async function launchBrowser(options?: RenderOptions): Promise<{ browser: Browse
   // Lazy-load playwright-core so importing the CLI on older Node versions never triggers bootstrap process.exit(1)
   const { chromium } = await import('playwright-core');
 
+  const useNoSandbox =
+    process.env.AGENTLENS_NO_SANDBOX === 'true' ||
+    process.env.CI === 'true' ||
+    (typeof process.getuid === 'function' && process.getuid() === 0);
+
   const launchArgs = [
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
+    ...(useNoSandbox ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
     '--disable-dev-shm-usage',
     '--disable-gpu',
   ];
@@ -110,13 +115,58 @@ export async function renderHydratedDom(url: string, options?: RenderOptions): P
 
     context = await browser.newContext({
       userAgent: options?.userAgent ?? 'Mozilla/5.0 (compatible; AgentLens-DualDOM/1.0; +https://agentlens.dev)',
-      bypassCSP: true,
-      ignoreHTTPSErrors: true,
+      bypassCSP: false,
+      ignoreHTTPSErrors: false,
     });
 
     page = await context.newPage();
     page.setDefaultTimeout(timeout);
     page.setDefaultNavigationTimeout(timeout);
+
+    let targetParsed: URL | null = null;
+    try {
+      targetParsed = new URL(url);
+    } catch {
+      targetParsed = null;
+    }
+
+    const allowedLocalHost =
+      targetParsed &&
+      (targetParsed.protocol === 'http:' || targetParsed.protocol === 'https:') &&
+      !isSafePublicHostname(targetParsed.hostname)
+        ? targetParsed.hostname.toLowerCase()
+        : null;
+
+    await page.route('**/*', (route) => {
+      const reqUrl = route.request().url();
+      try {
+        const parsedReq = new URL(reqUrl);
+        if (parsedReq.protocol === 'http:' || parsedReq.protocol === 'https:') {
+          const reqHost = parsedReq.hostname.toLowerCase();
+          if (!isSafePublicHostname(reqHost) && reqHost !== allowedLocalHost) {
+            return route.abort('blockedbyclient');
+          }
+          return route.continue();
+        }
+        if (
+          parsedReq.protocol === 'data:' ||
+          parsedReq.protocol === 'blob:' ||
+          parsedReq.protocol === 'about:'
+        ) {
+          return route.continue();
+        }
+        if (
+          parsedReq.protocol === 'file:' &&
+          targetParsed?.protocol === 'file:' &&
+          parsedReq.href === targetParsed.href
+        ) {
+          return route.continue();
+        }
+      } catch {
+        // Invalid subresource URL — abort
+      }
+      return route.abort('blockedbyclient');
+    });
 
     await page.goto(url, { waitUntil, timeout });
 

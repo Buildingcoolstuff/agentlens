@@ -13,6 +13,9 @@ import {
   generateSvgBadge,
   generateUnavailableBadge,
   KNOWN_AI_BOTS,
+  readResponseTextWithLimit,
+  safeFetchWithGuards,
+  validatePublicHttpUrl,
   type BadgeStyle,
   type BotCategory,
 } from '@agentlens/core';
@@ -120,12 +123,36 @@ function readHeaders(
   };
 }
 
+function parseAcceptQuality(header: string, targetMedia: string): number | null {
+  let best: number | null = null;
+  for (const part of header.toLowerCase().split(',')) {
+    const segments = part.trim().split(';').map((s) => s.trim());
+    const media = segments[0];
+    if (media !== targetMedia) continue;
+    let q = 1.0;
+    for (const param of segments.slice(1)) {
+      if (param.startsWith('q=')) {
+        const parsedQ = parseFloat(param.slice(2));
+        if (Number.isFinite(parsedQ)) {
+          q = Math.max(0, Math.min(1, parsedQ));
+        }
+      }
+    }
+    if (best === null || q > best) {
+      best = q;
+    }
+  }
+  return best;
+}
+
 function acceptsMarkdownOverHtml(acceptHeader: string): boolean {
   if (!acceptHeader) return false;
-  const lower = acceptHeader.toLowerCase();
-  if (!lower.includes('text/markdown')) return false;
-  if (!lower.includes('text/html')) return true;
-  return lower.indexOf('text/markdown') < lower.indexOf('text/html');
+  const mdQ = parseAcceptQuality(acceptHeader, 'text/markdown');
+  if (mdQ === null || mdQ <= 0) return false;
+  const htmlQ = parseAcceptQuality(acceptHeader, 'text/html');
+  if (htmlQ === null) return true;
+  if (mdQ !== htmlQ) return mdQ > htmlQ;
+  return acceptHeader.toLowerCase().indexOf('text/markdown') < acceptHeader.toLowerCase().indexOf('text/html');
 }
 
 /**
@@ -237,6 +264,7 @@ export function createLlmsStreamResponse(
     cacheControl?: string;
     botName?: string | null;
     negotiated?: boolean;
+    headOnly?: boolean;
   } = {}
 ): Response {
   const headers = new Headers(options.headers);
@@ -254,6 +282,16 @@ export function createLlmsStreamResponse(
   }
   if (options.botName) {
     headers.set('X-AgentLens-Bot', options.botName);
+  }
+
+  if (options.headOnly) {
+    if (typeof source !== 'string') {
+      void source.cancel().catch(() => {});
+    }
+    return new Response(null, {
+      status: options.status ?? 200,
+      headers,
+    });
   }
 
   let bodyStream: ReadableStream<Uint8Array>;
@@ -298,15 +336,17 @@ async function resolveLlmsPayload(
       typeof options.llmsTxt === 'function' ? await options.llmsTxt(ctx) : options.llmsTxt;
 
     if (typeof resolved === 'string' || resolved instanceof ReadableStream) {
-      if (typeof resolved === 'string' && ctx.full && extra) {
+      if (typeof resolved === 'string' && extra && extra.trim().length > 0) {
         return `${resolved.trimEnd()}\n\n${extra.trim()}\n`;
       }
       return resolved;
     }
 
-    return ctx.full
-      ? buildLlmsFullTxt(resolved, { timestamp, extraSections: extra })
-      : generateLlmsTxt(resolved, timestamp);
+    if (ctx.full) {
+      return buildLlmsFullTxt(resolved, { timestamp, extraSections: extra });
+    }
+    const base = generateLlmsTxt(resolved, timestamp);
+    return extra && extra.trim().length > 0 ? `${base.trimEnd()}\n\n${extra.trim()}\n` : base;
   }
 
   if (options.config !== undefined) {
@@ -350,6 +390,7 @@ export function createLlmsRouteHandler(
       chunkSize: options.chunkSize,
       botName: bot.botName,
       negotiated: bot.isAiBot,
+      headOnly: request.method.toUpperCase() === 'HEAD',
     });
   };
 }
@@ -384,13 +425,19 @@ export function createBrandFactsRouteHandler(options: {
       2
     );
 
+    const headers = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': options.cacheControl ?? DEFAULT_CACHE_CONTROL,
+      Vary: 'User-Agent, Accept',
+    };
+
+    if (request.method.toUpperCase() === 'HEAD') {
+      return new Response(null, { status: 200, headers });
+    }
+
     return new Response(payload, {
       status: 200,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': options.cacheControl ?? DEFAULT_CACHE_CONTROL,
-        Vary: 'User-Agent, Accept',
-      },
+      headers,
     });
   };
 }
@@ -417,6 +464,7 @@ export function createAgentLensEdgeMiddleware(
       return null;
     }
 
+    const headOnly = method === 'HEAD';
     const url = new URL(request.url);
     const bot = detectAiBotRequest(request, options.botDetection);
     const ctx: EdgeResolverContext = {
@@ -436,6 +484,7 @@ export function createAgentLensEdgeMiddleware(
         chunkSize: options.chunkSize,
         botName: bot.botName,
         negotiated: true,
+        headOnly,
       });
     }
 
@@ -474,6 +523,7 @@ export function createAgentLensEdgeMiddleware(
           chunkSize: options.chunkSize,
           botName: bot.botName,
           negotiated: true,
+          headOnly,
         });
       }
     }
@@ -487,6 +537,7 @@ export function createAgentLensEdgeMiddleware(
         chunkSize: options.chunkSize,
         botName: bot.botName,
         negotiated: true,
+        headOnly,
       });
     }
 
@@ -523,7 +574,16 @@ export interface BadgeWorkerOptions {
   cacheControl?: string;
   /** Upstream fetch timeout in ms (default: 10000) */
   timeoutMs?: number;
+  /** Permit fetching localhost/private IP targets (default: false — blocked to prevent SSRF) */
+  allowPrivate?: boolean;
 }
+
+const SVG_SECURITY_HEADERS = {
+  'Content-Type': 'image/svg+xml; charset=utf-8',
+  'Access-Control-Allow-Origin': '*',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
+};
 
 /**
  * Serverless SVG Badge & Shields.io Endpoint handler (`badge.agentlens.dev/score?url=...`).
@@ -554,67 +614,89 @@ export function createBadgeWorkerHandler(options: BadgeWorkerOptions = {}): {
         reqUrl.searchParams.get('format') === 'shields' ||
         reqUrl.searchParams.get('shields') === '1';
 
-      if (!rawTarget.trim()) {
-        return new Response(generateUnavailableBadge(label, 'missing url', style), {
-          status: 400,
+      const emitErrorBadge = (reason: string, status: number): Response => {
+        if (formatShields) {
+          return new Response(
+            JSON.stringify({
+              ...buildShieldsEndpointJson(NaN, label),
+              message: reason,
+            }),
+            {
+              status,
+              headers: {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'no-store',
+                'Access-Control-Allow-Origin': '*',
+                'X-Content-Type-Options': 'nosniff',
+              },
+            }
+          );
+        }
+        return new Response(generateUnavailableBadge(label, reason, style), {
+          status,
           headers: {
-            'Content-Type': 'image/svg+xml; charset=utf-8',
+            ...SVG_SECURITY_HEADERS,
             'Cache-Control': 'no-store',
           },
         });
-      }
+      };
 
-      const normalizedUrl = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(rawTarget.trim())
-        ? rawTarget.trim()
-        : `https://${rawTarget.trim()}`;
+      if (!rawTarget.trim()) {
+        return emitErrorBadge('missing url', 400);
+      }
 
       let parsedTarget: URL;
       try {
-        parsedTarget = new URL(normalizedUrl);
-        if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') {
-          throw new Error('Unsupported protocol');
-        }
-      } catch {
-        return new Response(generateUnavailableBadge(label, 'invalid url', style), {
-          status: 400,
-          headers: {
-            'Content-Type': 'image/svg+xml; charset=utf-8',
-            'Cache-Control': 'no-store',
-          },
+        parsedTarget = validatePublicHttpUrl(rawTarget, {
+          allowPrivate: options.allowPrivate ?? false,
         });
+      } catch (err) {
+        const msg = err instanceof Error && err.message.includes('Private') ? 'blocked' : 'invalid url';
+        return emitErrorBadge(msg, 400);
       }
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-
       try {
-        const [htmlRes, robotsRes] = await Promise.all([
-          fetch(parsedTarget.toString(), {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (compatible; AgentLens-BadgeBot/1.0; +https://agentlens.dev)',
-              Accept: 'text/html,application/xhtml+xml',
-            },
-            signal: controller.signal,
-          }),
-          fetch(`${parsedTarget.origin}/robots.txt`, {
-            signal: controller.signal,
-          }).catch(() => null),
-        ]);
+        const htmlFetch = await safeFetchWithGuards(parsedTarget.toString(), {
+          timeoutMs,
+          maxRedirects: 3,
+          allowPrivate: options.allowPrivate ?? false,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; AgentLens-BadgeBot/1.0; +https://agentlens.dev)',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        });
 
-        if (!htmlRes.ok) {
-          return new Response(generateUnavailableBadge(label, 'unavailable', style), {
-            status: 200,
-            headers: {
-              'Content-Type': 'image/svg+xml; charset=utf-8',
-              'Cache-Control': 'no-store',
-            },
-          });
+        if (!htmlFetch.response.ok) {
+          try {
+            await htmlFetch.response.body?.cancel();
+          } catch {
+            // ignore
+          }
+          return emitErrorBadge('unavailable', 200);
         }
 
-        const rawHtml = await htmlRes.text();
-        const robotsTxt = robotsRes && robotsRes.ok ? await robotsRes.text() : null;
+        const rawHtml = await readResponseTextWithLimit(htmlFetch.response, 2 * 1024 * 1024);
+
+        let robotsTxt: string | null = null;
+        try {
+          const finalOrigin = new URL(htmlFetch.finalUrl).origin;
+          const robotsFetch = await safeFetchWithGuards(`${finalOrigin}/robots.txt`, {
+            timeoutMs: Math.min(timeoutMs, 5000),
+            maxRedirects: 2,
+            allowPrivate: options.allowPrivate ?? false,
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (compatible; AgentLens-BadgeBot/1.0; +https://agentlens.dev)',
+            },
+          });
+          if (robotsFetch.response.ok) {
+            robotsTxt = await readResponseTextWithLimit(robotsFetch.response, 512 * 1024);
+          }
+        } catch {
+          // robots.txt optional
+        }
+
         const report = auditAndScore({
-          targetUrl: parsedTarget.toString(),
+          targetUrl: htmlFetch.finalUrl,
           rawHtml,
           hydratedHtml: rawHtml,
           robotsTxt,
@@ -634,6 +716,7 @@ export function createBadgeWorkerHandler(options: BadgeWorkerOptions = {}): {
                 'Content-Type': 'application/json; charset=utf-8',
                 'Cache-Control': cacheControl,
                 'Access-Control-Allow-Origin': '*',
+                'X-Content-Type-Options': 'nosniff',
               },
             }
           );
@@ -642,21 +725,12 @@ export function createBadgeWorkerHandler(options: BadgeWorkerOptions = {}): {
         return new Response(generateSvgBadge(score, { label, style }), {
           status: 200,
           headers: {
-            'Content-Type': 'image/svg+xml; charset=utf-8',
+            ...SVG_SECURITY_HEADERS,
             'Cache-Control': cacheControl,
-            'Access-Control-Allow-Origin': '*',
           },
         });
       } catch {
-        return new Response(generateUnavailableBadge(label, 'unavailable', style), {
-          status: 200,
-          headers: {
-            'Content-Type': 'image/svg+xml; charset=utf-8',
-            'Cache-Control': 'no-store',
-          },
-        });
-      } finally {
-        clearTimeout(timer);
+        return emitErrorBadge('unavailable', 200);
       }
     },
   };

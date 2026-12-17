@@ -143,7 +143,6 @@ export interface RobotRule {
   type: 'allow' | 'disallow';
   pattern: string;
   patternLength: number;
-  regex: RegExp;
 }
 
 export interface UserAgentGroup {
@@ -181,35 +180,60 @@ export interface RobotsAuditResult {
 }
 
 /**
- * Compiles an RFC 9309 path pattern into a regular expression.
- * Pattern supports wildcard '*' and end-of-string '$'.
+ * Linear/DP-bounded RFC 9309 wildcard path matcher ('*' and trailing '$').
+ * Avoids RegExp compilation so adversarial repeated wildcards cannot trigger ReDoS.
  */
-function patternToRegex(pattern: string): RegExp {
-  if (!pattern || pattern === '') {
-    return /^$/;
-  }
+function matchRobotsPattern(pattern: string, pathname: string): boolean {
+  if (pattern === '') return true;
 
-  // Check if pattern ends with $
   const endsWithDollar = pattern.endsWith('$');
-  const cleanPattern = endsWithDollar ? pattern.slice(0, -1) : pattern;
+  const rawPat = (endsWithDollar ? pattern.slice(0, -1) : pattern).replace(/\*+/g, '*');
 
-  // Escape special regex characters except '*'
-  const escaped = cleanPattern
-    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*');
-
-  if (endsWithDollar) {
-    return new RegExp(`^${escaped}$`);
+  const pLen = rawPat.length;
+  const sLen = pathname.length;
+  if (pLen === 0) {
+    return endsWithDollar ? sLen === 0 : true;
   }
-  // RFC 9309: By default, pattern matches any path starting with pattern
-  return new RegExp(`^${escaped}`);
+
+  // Two-pointer greedy wildcard glob matching in linear time O(N + M) worst-case O(N*M)
+  let pi = 0;
+  let si = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+
+  while (si < sLen) {
+    if (pi < pLen && rawPat[pi] === pathname[si]) {
+      pi += 1;
+      si += 1;
+    } else if (pi < pLen && rawPat[pi] === '*') {
+      starIdx = pi;
+      matchIdx = si;
+      pi += 1;
+    } else if (!endsWithDollar && pi === pLen) {
+      // Prefix pattern matched completely -> any suffix in pathname matches per RFC 9309
+      return true;
+    } else if (starIdx !== -1) {
+      pi = starIdx + 1;
+      matchIdx += 1;
+      si = matchIdx;
+    } else {
+      return false;
+    }
+  }
+
+  while (pi < pLen && rawPat[pi] === '*') {
+    pi += 1;
+  }
+
+  return pi === pLen;
 }
 
 /**
- * Parses raw robots.txt content into RFC 9309 structured rules.
+ * Parses raw robots.txt content into RFC 9309 structured rules (stripping optional UTF-8 BOM).
  */
 export function parseRobotsTxt(content: string): RobotsParsed {
-  const lines = content.split(/\r?\n/);
+  const cleaned = content.replace(/^\uFEFF/, '');
+  const lines = cleaned.split(/\r?\n/);
   const groups: UserAgentGroup[] = [];
   const sitemaps: string[] = [];
   let crawlDelay: number | undefined;
@@ -256,14 +280,12 @@ export function parseRobotsTxt(content: string): RobotsParsed {
           type: 'allow',
           pattern: '',
           patternLength: 0,
-          regex: /^.*$/,
         });
       } else if (value !== '') {
         currentRules.push({
           type: key as 'allow' | 'disallow',
           pattern: value,
           patternLength: value.length,
-          regex: patternToRegex(value),
         });
       }
     } else if (key === 'sitemap') {
@@ -283,12 +305,8 @@ export function parseRobotsTxt(content: string): RobotsParsed {
 }
 
 /**
- * Checks whether a given path is allowed for a given bot per RFC 9309 Section 2.2.2.
- * Precedence rule:
- * 1. Find group matching bot specifically. If none, fallback to '*' group.
- * 2. Find all matching rules.
- * 3. Longest pattern match takes precedence!
- * 4. If length is identical, 'allow' takes precedence over 'disallow'.
+ * Checks whether a given path is allowed for a given bot per RFC 9309 Section 2.2.1 & 2.2.2.
+ * Merges rules from all matching groups for the most specific user-agent (fallback to '*').
  */
 export function checkBotPath(
   robots: RobotsParsed,
@@ -296,40 +314,29 @@ export function checkBotPath(
   pathname: string = '/'
 ): { allowed: boolean; matchingRule: { type: 'allow' | 'disallow'; pattern: string } | null; matchedAgent: string } {
   const normBot = botName.toLowerCase();
+  const specificRules: RobotRule[] = [];
+  const wildcardRules: RobotRule[] = [];
 
-  // Find most specific group
-  let targetGroup: UserAgentGroup | null = null;
-  let matchedAgent = '*';
-
-  // 1. Exact bot match
   for (const group of robots.groups) {
     if (group.agents.includes(normBot)) {
-      targetGroup = group;
-      matchedAgent = normBot;
-      break;
+      specificRules.push(...group.rules);
+    } else if (group.agents.includes('*')) {
+      wildcardRules.push(...group.rules);
     }
   }
 
-  // 2. Fallback to '*' wildcard group
-  if (!targetGroup) {
-    for (const group of robots.groups) {
-      if (group.agents.includes('*')) {
-        targetGroup = group;
-        matchedAgent = '*';
-        break;
-      }
-    }
-  }
+  const applicableRules = specificRules.length > 0 ? specificRules : wildcardRules;
+  const matchedAgent = specificRules.length > 0 ? normBot : '*';
 
   // If no group applies, default is ALLOWED
-  if (!targetGroup || targetGroup.rules.length === 0) {
+  if (applicableRules.length === 0) {
     return { allowed: true, matchingRule: null, matchedAgent };
   }
 
   // Find all matching rules
   const matchingRules: RobotRule[] = [];
-  for (const rule of targetGroup.rules) {
-    if (rule.regex.test(pathname)) {
+  for (const rule of applicableRules) {
+    if (matchRobotsPattern(rule.pattern, pathname)) {
       matchingRules.push(rule);
     }
   }
@@ -338,8 +345,7 @@ export function checkBotPath(
     return { allowed: true, matchingRule: null, matchedAgent };
   }
 
-  // Sort by longest pattern length descending.
-  // If equal length, 'allow' comes before 'disallow' (RFC 9309 section 2.2.2)
+  // Sort by longest pattern length descending; Allow breaks equal-length ties (RFC 9309 Section 2.2.2)
   matchingRules.sort((a, b) => {
     if (b.patternLength !== a.patternLength) {
       return b.patternLength - a.patternLength;
@@ -365,7 +371,7 @@ export function checkBotPath(
  * Runs a complete audit on robots.txt for all known AI bots at a given path.
  */
 export function auditRobotsForPath(robotsContent: string | null, pathname: string = '/'): RobotsAuditResult {
-  if (!robotsContent) {
+  if (robotsContent === null || robotsContent === undefined) {
     // If robots.txt doesn't exist (404), RFC 9309 treats everything as allowed
     const botResults: BotAccessResult[] = Object.values(KNOWN_AI_BOTS).map((info) => ({
       botName: info.name,

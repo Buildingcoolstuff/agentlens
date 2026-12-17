@@ -18,22 +18,25 @@ export interface ContinuityData {
 }
 
 export function extractPageFacts(): ContinuityData {
-  let title = document.title || 'Verified Entity';
+  const initialDocTitle = document.title || '';
+  let title = initialDocTitle || 'Verified Entity';
   let price: string | undefined;
   let verifiedAsOf: string | undefined = new Date().toISOString().split('T')[0];
   const boundaries: string[] = [];
 
   // 1. Try reading window.__AGENTLENS_FACTS__ if present
-  const win = window as unknown as { __AGENTLENS_FACTS__?: { entity?: { name?: string }; offerings?: Array<{ name?: string; price?: number; priceCurrency?: string }>; ncs?: { constraints?: Array<{ capability: string; statement: string }> } } };
+  const win = window as unknown as { __AGENTLENS_FACTS__?: { entity?: { name?: string }; offerings?: Array<{ name?: string; price?: number; priceCurrency?: string }>; ncs?: { constraints?: Array<{ capability?: unknown; statement?: string }> } } };
   if (win.__AGENTLENS_FACTS__) {
     const facts = win.__AGENTLENS_FACTS__;
-    if (facts.entity?.name) title = facts.entity.name;
-    if (facts.offerings?.[0]?.price !== undefined) {
+    if (typeof facts.entity?.name === 'string' && facts.entity.name) title = facts.entity.name;
+    if (facts.offerings?.[0]?.price !== undefined && facts.offerings[0].price !== null) {
       price = `${facts.offerings[0].priceCurrency || '$'}${facts.offerings[0].price}`;
     }
-    if (facts.ncs?.constraints) {
+    if (Array.isArray(facts.ncs?.constraints)) {
       for (const c of facts.ncs.constraints) {
-        boundaries.push(`Not ${c.capability.charAt(0).toUpperCase() + c.capability.slice(1)}`);
+        if (typeof c?.capability === 'string' && c.capability.length > 0) {
+          boundaries.push(`Not ${c.capability.charAt(0).toUpperCase() + c.capability.slice(1)}`);
+        }
       }
     }
   }
@@ -46,11 +49,16 @@ export function extractPageFacts(): ContinuityData {
         const data = JSON.parse(s.textContent || '');
         const items = Array.isArray(data) ? data : data['@graph'] || [data];
         for (const item of items) {
-          if (item['@type'] === 'Product' || item['@type'] === 'Organization') {
-            if (item.name && title === document.title) title = item.name;
-            if (item.dateModified) verifiedAsOf = item.dateModified.split('T')[0];
-            if (item.offers?.price) {
-              price = `${item.offers.priceCurrency || '$'}${item.offers.price}`;
+          if (item && (item['@type'] === 'Product' || item['@type'] === 'Organization')) {
+            if (typeof item.name === 'string' && item.name && (!initialDocTitle || title === initialDocTitle || title === 'Verified Entity')) {
+              title = item.name;
+            }
+            if (typeof item.dateModified === 'string' && item.dateModified) {
+              verifiedAsOf = item.dateModified.split('T')[0];
+            }
+            const firstOffer = Array.isArray(item.offers) ? item.offers[0] : item.offers;
+            if (firstOffer && firstOffer.price !== undefined && firstOffer.price !== null && String(firstOffer.price) !== '') {
+              price = `${firstOffer.priceCurrency || '$'}${firstOffer.price}`;
             }
           }
         }
@@ -281,6 +289,9 @@ export function mountContinuityBar(data: ContinuityData): () => void {
 
   shadow.appendChild(style);
   shadow.appendChild(card);
+  if (!document.body) {
+    return () => host.remove();
+  }
   document.body.appendChild(host);
 
   return () => host.remove();

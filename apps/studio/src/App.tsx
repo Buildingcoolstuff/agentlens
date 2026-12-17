@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Award,
@@ -43,10 +43,14 @@ export const App: React.FC = () => {
   const [sandboxOpen, setSandboxOpen] = useState<boolean>(false);
   const [rawHtmlInput, setRawHtmlInput] = useState<string>(initialPreset.rawHtml);
   const [hydratedHtmlInput, setHydratedHtmlInput] = useState<string>(initialPreset.hydratedHtml);
+  const [robotsTxtInput, setRobotsTxtInput] = useState<string>(initialPreset.robotsTxt ?? '');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [badgeOpen, setBadgeOpen] = useState<boolean>(false);
   const [shareOpen, setShareOpen] = useState<boolean>(false);
+
+  const activeRequestRef = useRef<{ id: number; controller: AbortController } | null>(null);
+  const requestSeqRef = useRef<number>(0);
 
   const executeLiveUrlAudit = async (rawUrl: string, updateHistory = true) => {
     setErrorMsg(null);
@@ -58,10 +62,33 @@ export const App: React.FC = () => {
       return;
     }
 
+    activeRequestRef.current?.controller.abort();
+    const requestId = ++requestSeqRef.current;
+    const controller = new AbortController();
+    activeRequestRef.current = { id: requestId, controller };
+
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/audit?url=${encodeURIComponent(normalized)}`);
+      const res = await fetch(`/api/audit?url=${encodeURIComponent(normalized)}`, {
+        signal: controller.signal,
+      });
+      if (requestId !== requestSeqRef.current) return;
+
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        if (res.ok) {
+          setErrorMsg(
+            'Edge audit endpoint unreachable in standalone static preview. Paste page HTML directly into Sandbox Mode below for 100% local in-browser scoring.'
+          );
+          setSandboxOpen(true);
+        } else {
+          setErrorMsg(`Audit failed with HTTP ${res.status}`);
+        }
+        return;
+      }
+
       const data = (await res.json()) as StudioAuditPayload & { error?: string };
+      if (requestId !== requestSeqRef.current) return;
 
       if (!res.ok || data.error) {
         setErrorMsg(data.error || `Audit failed with HTTP ${res.status}`);
@@ -72,35 +99,54 @@ export const App: React.FC = () => {
       setUrlInput(data.targetUrl);
       setRawHtmlInput(data.rawHtml);
       setHydratedHtmlInput(data.hydratedHtml);
+      setRobotsTxtInput('');
 
       if (updateHistory && typeof window !== 'undefined') {
         const nextPath = buildPermalinkPath(data.targetUrl);
         window.history.pushState(null, '', nextPath);
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      if (requestId !== requestSeqRef.current) return;
       setErrorMsg(
         'Edge audit endpoint unreachable in standalone static preview. Paste page HTML directly into Sandbox Mode below for 100% local in-browser scoring.'
       );
       setSandboxOpen(true);
     } finally {
-      setIsLoading(false);
+      if (requestId === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const permalinkTarget = parsePermalinkTarget(window.location.pathname);
-    if (permalinkTarget) {
-      setUrlInput(permalinkTarget);
-      void executeLiveUrlAudit(permalinkTarget, false);
-    }
+    const syncFromPath = () => {
+      const permalinkTarget = parsePermalinkTarget(window.location.pathname);
+      if (permalinkTarget) {
+        setUrlInput(permalinkTarget);
+        void executeLiveUrlAudit(permalinkTarget, false);
+      }
+    };
+    syncFromPath();
+    window.addEventListener('popstate', syncFromPath);
+    return () => {
+      window.removeEventListener('popstate', syncFromPath);
+      activeRequestRef.current?.controller.abort();
+    };
   }, []);
 
   const handleLoadPreset = (preset: StudioPreset) => {
+    requestSeqRef.current += 1;
+    activeRequestRef.current?.controller.abort();
+    setIsLoading(false);
     setErrorMsg(null);
     setUrlInput(preset.targetUrl);
     setRawHtmlInput(preset.rawHtml);
     setHydratedHtmlInput(preset.hydratedHtml);
+    setRobotsTxtInput(preset.robotsTxt ?? '');
     const result = runStudioAudit({
       targetUrl: preset.targetUrl,
       rawHtml: preset.rawHtml,
@@ -116,6 +162,9 @@ export const App: React.FC = () => {
 
   const handleRunSandbox = (e: React.FormEvent) => {
     e.preventDefault();
+    requestSeqRef.current += 1;
+    activeRequestRef.current?.controller.abort();
+    setIsLoading(false);
     setErrorMsg(null);
     let target = 'https://sandbox.agentlens.dev';
     try {
@@ -128,6 +177,7 @@ export const App: React.FC = () => {
       targetUrl: target,
       rawHtml: rawHtmlInput,
       hydratedHtml: hydratedHtmlInput,
+      robotsTxt: robotsTxtInput || undefined,
       mode: 'sandbox-html',
     });
     setAudit(result);

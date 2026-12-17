@@ -10,6 +10,8 @@ import {
   extractVisibleText,
   generateJsonLdGraph,
   generateLlmsTxt,
+  isSafePublicHostname as coreIsSafePublicHostname,
+  stripXmlControlChars,
 } from '@agentlens/core';
 import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 
@@ -54,7 +56,7 @@ function normalizeSpaces(text: string): string {
 }
 
 function escapeXml(value: string): string {
-  return value
+  return stripXmlControlChars(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -87,35 +89,7 @@ export function normalizeStudioUrl(input: string): string {
  * Rejects loopback, link-local, and private RFC 1918/4193 hosts for safe edge fetching.
  */
 export function isSafePublicHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (!host) return false;
-  if (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal')
-  ) {
-    return false;
-  }
-
-  // IPv6 private/loopback
-  if (host === '::1' || host === '::' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')) {
-    return false;
-  }
-
-  // IPv4 literals
-  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipv4Match) {
-    const [, aStr, bStr] = ipv4Match;
-    const a = Number(aStr);
-    const b = Number(bStr);
-    if (a === 0 || a === 10 || a === 127) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && b === 168) return false;
-  }
-
-  return host.includes('.');
+  return coreIsSafePublicHostname(hostname);
 }
 
 /**
@@ -177,22 +151,33 @@ export function extractSuspenseMarkers(
 ): Array<{ id: string; tag: 'div' | 'template'; snippet: string }> {
   const markers: Array<{ id: string; tag: 'div' | 'template'; snippet: string }> = [];
 
-  const divRegex = /<div[^>]*hidden[^>]*id=["']S:([^"']+)["'][^>]*>([\s\S]*?)<\/div>/gi;
+  const divRegex = /<div\b([^>]*)>([\s\S]*?)<\/div>/gi;
   let match: RegExpExecArray | null;
   while ((match = divRegex.exec(rawHtml)) !== null) {
+    const attrs = match[1] ?? '';
+    if (!/\bhidden\b/i.test(attrs)) continue;
+    const idMatch = attrs.match(/\bid=["']S:([^"']+)["']/i);
+    if (!idMatch) continue;
     markers.push({
-      id: `S:${match[1] ?? ''}`,
+      id: `S:${idMatch[1] ?? ''}`,
       tag: 'div',
-      snippet: normalizeSpaces(extractVisibleText(match[2] ?? '')).slice(0, 120) || '(deferred suspense chunk)',
+      snippet:
+        normalizeSpaces(extractVisibleText(match[2] ?? '')).slice(0, 120) ||
+        '(deferred suspense chunk)',
     });
   }
 
-  const tplRegex = /<template[^>]*id=["']B:([^"']+)["'][^>]*>([\s\S]*?)<\/template>/gi;
+  const tplRegex = /<template\b([^>]*)>([\s\S]*?)<\/template>/gi;
   while ((match = tplRegex.exec(rawHtml)) !== null) {
+    const attrs = match[1] ?? '';
+    const idMatch = attrs.match(/\bid=["']B:([^"']+)["']/i);
+    if (!idMatch) continue;
     markers.push({
-      id: `B:${match[1] ?? ''}`,
+      id: `B:${idMatch[1] ?? ''}`,
       tag: 'template',
-      snippet: normalizeSpaces(extractVisibleText(match[2] ?? '')).slice(0, 120) || '(fallback template boundary)',
+      snippet:
+        normalizeSpaces(extractVisibleText(match[2] ?? '')).slice(0, 120) ||
+        '(fallback template boundary)',
     });
   }
 
@@ -251,8 +236,8 @@ export function synthesizeStudioArtifacts(
     hostLabel;
   const brandName = rawBrand.slice(0, 64) || hostLabel;
 
-  const priceMatch = hydratedHtml.match(/\$\s*(\d+(?:[.,]\d{1,2})?)/);
-  const extractedPrice = priceMatch?.[1] ? Number(priceMatch[1].replace(',', '')) : 0;
+  const priceMatch = hydratedHtml.match(/\$\s*(\d[\d,]*(?:\.\d{1,2})?)/);
+  const extractedPrice = priceMatch?.[1] ? Number(priceMatch[1].replace(/,/g, '')) : 0;
 
   const wikidataMatch = hydratedHtml.match(/https:\/\/www\.wikidata\.org\/entity\/Q\d+/i);
   const isoToday = timestamp.split('T')[0] || '2026-12-10';

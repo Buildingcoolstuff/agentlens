@@ -17,19 +17,21 @@ export async function initCommand(urlOrBrand?: string, options?: InitCommandOpti
   console.log(pc.bold(pc.cyan('\n🔍 AgentLens — Brand & Entity Initializer\n')));
 
   const outputPath = path.join(process.cwd(), 'facts.config.json');
-  if (fs.existsSync(outputPath) && !options?.yes && !options?.force) {
-    console.log(pc.yellow(`⚠ facts.config.json already exists in ${process.cwd()}. Use --force or -y to overwrite.`));
+  if (fs.existsSync(outputPath) && !options?.force) {
+    console.log(pc.yellow(`⚠ facts.config.json already exists in ${process.cwd()}. Use --force to overwrite.`));
     return;
   }
 
-  let brandName = options?.name || urlOrBrand;
+  let brandName = options?.name || (urlOrBrand && !/^https?:\/\//i.test(urlOrBrand) ? urlOrBrand : undefined);
   let canonicalDomain = options?.domain || 'https://example.com';
   const countryOfOrigin = (options?.country || 'US').toUpperCase();
 
-  if (!options?.domain && urlOrBrand && urlOrBrand.startsWith('http')) {
+  if (urlOrBrand && /^https?:\/\//i.test(urlOrBrand)) {
     try {
       const parsed = new URL(urlOrBrand);
-      canonicalDomain = parsed.origin;
+      if (!options?.domain) {
+        canonicalDomain = parsed.origin;
+      }
       if (!options?.name) {
         const extracted = parsed.hostname.replace(/^www\./, '').split('.')[0] || 'MyBrand';
         brandName = extracted.charAt(0).toUpperCase() + extracted.slice(1);

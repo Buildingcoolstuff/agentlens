@@ -161,7 +161,9 @@ export function compileFactsArtifacts(
   options: CompileArtifactsOptions = {}
 ): CompileResult {
   const baseDir = options.baseDir ?? process.cwd();
-  const publicDir = options.publicDir ?? path.join(baseDir, 'public');
+  const publicDir = options.publicDir
+    ? path.resolve(baseDir, options.publicDir)
+    : path.join(baseDir, 'public');
   const emitLlmsTxt = options.emitLlmsTxt ?? true;
   const emitBrandFacts = options.emitBrandFacts ?? true;
   const emitComponents = options.emitComponents ?? false;
@@ -350,6 +352,8 @@ export function auditHtmlArtifact(
   targetUrl: string,
   options?: {
     config?: FactsConfig;
+    robotsTxt?: string | null;
+    referenceDate?: Date;
     strictPronounChecks?: boolean;
     threshold?: number;
   }
@@ -362,15 +366,25 @@ export function auditHtmlArtifact(
     targetUrl,
     rawHtml: html,
     hydratedHtml: html,
+    robotsTxt: options?.robotsTxt,
     ncsConfig: options?.config?.ncs,
+    referenceDate: options?.referenceDate,
   });
 
   const pronounViolations: PronounViolation[] = [];
   if (options?.strictPronounChecks !== false) {
+    const bareHits = findBarePronounSentences(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
+    for (const hit of bareHits) {
+      pronounViolations.push({
+        source: targetUrl,
+        sentence: hit.sentence,
+        pronoun: hit.pronoun,
+      });
+    }
     const barePronounDeduction = report.deductions.find(
       (d) => d.ruleId === 'BARE_PRONOUN_FRAGMENTATION'
     );
-    if (barePronounDeduction) {
+    if (barePronounDeduction && pronounViolations.length === 0) {
       pronounViolations.push({
         source: targetUrl,
         sentence: barePronounDeduction.evidence,

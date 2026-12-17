@@ -60,7 +60,10 @@ program
   .command('sarif <url>')
   .description('Run audit and output SARIF v2.1.0 file directly')
   .action(async (url: string) => {
-    await auditCommand(url, { sarif: true });
+    await auditCommand(url, { sarif: true, badge: false });
   });
 
-program.parse(process.argv);
+void program.parseAsync(process.argv).catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

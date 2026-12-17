@@ -8,7 +8,26 @@
 
 export function isRestrictedBrowserUrl(url?: string): boolean {
   if (!url) return true;
-  return /^(chrome|chrome-extension|edge|about|devtools|view-source):/i.test(url.trim());
+  const trimmed = url.trim().toLowerCase();
+  if (
+    /^(chrome|chrome-extension|moz-extension|edge|about|devtools|view-source|file|data|blob):/i.test(
+      trimmed
+    )
+  ) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return true;
+    }
+    return (
+      parsed.hostname === 'chromewebstore.google.com' ||
+      parsed.hostname === 'chrome.google.com'
+    );
+  } catch {
+    return true;
+  }
 }
 
 /**

@@ -29,13 +29,24 @@ export interface AuditInput {
   hydratedHtml?: string;
   robotsTxt?: string | null;
   ncsConfig?: NegativeConstraintSchemaV1Type;
+  referenceDate?: Date;
+}
+
+function normalizeReportUrl(input: string): string {
+  try {
+    return new URL(input).toString();
+  } catch {
+    const cleanPath = input.startsWith('/') ? input : `/${input}`;
+    return `https://localhost${cleanPath}`;
+  }
 }
 
 export function auditAndScore(input: AuditInput): AgentLensReport {
   const startTime = Date.now();
+  const normalizedTargetUrl = normalizeReportUrl(input.targetUrl);
   let pathname = '/';
   try {
-    const urlObj = new URL(input.targetUrl);
+    const urlObj = new URL(normalizedTargetUrl);
     // RFC 9309 Section 2.2.2: path comparison matches against path and query components
     pathname = `${urlObj.pathname || '/'}${urlObj.search || ''}`;
   } catch {
@@ -50,7 +61,9 @@ export function auditAndScore(input: AuditInput): AgentLensReport {
   const diffResult = diffDualDOM(rawHtml, hydratedHtml);
   const quotabilityResult = analyzeQuotability(rawHtml);
   const jsonLdResult = auditJsonLd(rawHtml);
-  const ncsAuditSummary = input.ncsConfig ? auditNcsConstraints(input.ncsConfig) : undefined;
+  const ncsAuditSummary = input.ncsConfig
+    ? auditNcsConstraints(input.ncsConfig, input.referenceDate)
+    : undefined;
 
   const deductions: Deduction[] = [];
   const hardGatesTriggered: string[] = [];
@@ -107,7 +120,20 @@ export function auditAndScore(input: AuditInput): AgentLensReport {
   const pillarRenderDeductions: Deduction[] = [];
   const pillarRenderPassed: string[] = [];
 
-  if (diffResult.isEmptyCsrShell) {
+  if (diffResult.rawWordCount === 0 && diffResult.hydratedWordCount === 0) {
+    hardGatesTriggered.push('NO_VISIBLE_CONTENT');
+    const ded: Deduction = {
+      ruleId: 'NO_VISIBLE_CONTENT',
+      pillar: 'renderParity',
+      severity: 'critical',
+      lostPoints: 60,
+      title: 'Empty or Non-Content HTML Document',
+      evidence: 'Neither raw HTML nor hydrated DOM contained any readable words.',
+      exactFix: 'Verify HTTP 200 content and ensure canonical HTML contains visible specifications and headings.',
+    };
+    pillarRenderDeductions.push(ded);
+    deductions.push(ded);
+  } else if (diffResult.isEmptyCsrShell) {
     hardGatesTriggered.push('EMPTY_CSR_SHELL');
     const ded: Deduction = {
       ruleId: 'EMPTY_CSR_SHELL',
@@ -298,6 +324,18 @@ export function auditAndScore(input: AuditInput): AgentLensReport {
     };
     pillarFreshnessDeductions.push(ded);
     deductions.push(ded);
+  } else if (jsonLdResult.dateModifiedFreshness.isFuture) {
+    const ded: Deduction = {
+      ruleId: 'FUTURE_DATE_MODIFIED',
+      pillar: 'entityFreshness',
+      severity: 'medium',
+      lostPoints: 15,
+      title: 'Future-Dated Entity Timestamp',
+      evidence: `dateModified (${jsonLdResult.dateModifiedFreshness.date}) is set in the future beyond normal clock skew.`,
+      exactFix: 'Set dateModified to an accurate past or present ISO 8601 verification timestamp.',
+    };
+    pillarFreshnessDeductions.push(ded);
+    deductions.push(ded);
   } else if (!jsonLdResult.dateModifiedFreshness.isFresh) {
     const ded: Deduction = {
       ruleId: 'STALE_DATE_MODIFIED',
@@ -479,18 +517,26 @@ export function auditAndScore(input: AuditInput): AgentLensReport {
   let sFetch = Math.round(weightedFetchScore);
 
   // Apply Hard Gates
+  if (diffResult.rawWordCount === 0 && diffResult.hydratedWordCount === 0) {
+    sFetch = Math.min(sFetch, 40);
+  }
   if (diffResult.isEmptyCsrShell) {
     sFetch = Math.min(sFetch, 40);
   }
   if (robotsAudit.isAvailable && !robotsAudit.allSearchBotsAllowed && robotsAudit.searchBotsBlockedCount >= 3) {
+    if (!hardGatesTriggered.includes('ROBOTS_ALL_SEARCH_BLOCKED')) {
+      hardGatesTriggered.push('ROBOTS_ALL_SEARCH_BLOCKED');
+    }
     sFetch = 0;
   }
+
+  // Compute render discrepancy before compliance clamping masks real CSR gaps
+  const blindnessGap = Math.max(0, sRender - sFetch);
+
   if (ncsAuditSummary?.hasExpiredConstraints) {
     sFetch = Math.min(sFetch, 65);
     sRender = Math.min(sRender, 65);
   }
-
-  const blindnessGap = Math.max(0, sRender - sFetch);
 
   let status: 'pass' | 'warning' | 'fail' = 'pass';
   if (sFetch < 60 || hardGatesTriggered.length > 0) {
@@ -502,7 +548,7 @@ export function auditAndScore(input: AuditInput): AgentLensReport {
   const durationMs = Date.now() - startTime;
 
   return {
-    targetUrl: input.targetUrl,
+    targetUrl: normalizedTargetUrl,
     auditedAt: new Date().toISOString(),
     durationMs,
     sFetch,

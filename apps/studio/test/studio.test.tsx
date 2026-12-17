@@ -206,19 +206,20 @@ describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () =
     container.remove();
   });
 
-  it('serves deterministic SVG badges, Shields.io JSON, and safe fallbacks via /api/badge', async () => {
+  it('serves deterministic preview badges, rejects score spoofing on third-party domains, and hardens Studio APIs', async () => {
     const greenRes = await handleBadgeApiRequest(
-      new Request('https://studio.agentlens.dev/api/badge?domain=garuda.dev&score=94&label=GEO%20Readiness')
+      new Request('https://studio.agentlens.dev/api/badge?score=94&label=GEO%20Readiness')
     );
     expect(greenRes.status).toBe(200);
     expect(greenRes.headers.get('Content-Type')).toContain('image/svg+xml');
-    expect(greenRes.headers.get('Cache-Control')).toBe('public, max-age=86400, s-maxage=86400');
+    expect(greenRes.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+    expect(greenRes.headers.get('Cache-Control')).toBe('no-store');
     const greenSvg = await greenRes.text();
     expect(greenSvg).toContain('#10b981');
     expect(greenSvg).toContain('94/100');
 
     const shieldsRes = await handleBadgeApiRequest(
-      new Request('https://studio.agentlens.dev/api/badge?domain=garuda.dev&score=68&format=shields')
+      new Request('https://studio.agentlens.dev/api/badge?score=68&format=shields')
     );
     expect(shieldsRes.status).toBe(200);
     expect(shieldsRes.headers.get('Content-Type')).toContain('application/json');
@@ -228,6 +229,13 @@ describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () =
       message: '68/100',
       color: 'yellow',
     });
+
+    // Must block attempts to spoof score on a real domain or URL
+    const spoofRes = await handleBadgeApiRequest(
+      new Request('https://studio.agentlens.dev/api/badge?domain=garuda.dev&score=100')
+    );
+    expect(spoofRes.status).toBe(400);
+    expect(await spoofRes.text()).toContain('score override disallowed');
 
     const missingRes = await handleBadgeApiRequest(
       new Request('https://studio.agentlens.dev/api/badge')
@@ -241,5 +249,27 @@ describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () =
     expect(ssrfRes.status).toBe(200);
     expect(ssrfRes.headers.get('Content-Type')).toContain('image/svg+xml');
     expect(await ssrfRes.text()).toContain('blocked');
+
+    // Extended SSRF host checks + reversed Suspense attrs + /api/audit OPTIONS & CSP headers
+    expect(isSafePublicHostname('localhost.')).toBe(false);
+    expect(isSafePublicHostname('100.64.0.1')).toBe(false);
+    expect(isSafePublicHostname('::ffff:127.0.0.1')).toBe(false);
+
+    const reversedMarkers = extractSuspenseMarkers('<div id="S:42" hidden>$499</div>');
+    expect(reversedMarkers).toEqual([
+      { id: 'S:42', tag: 'div', snippet: '$499' },
+    ]);
+
+    const preflight = await handleAuditApiRequest(
+      new Request('https://studio.agentlens.dev/api/audit', { method: 'OPTIONS' })
+    );
+    expect(preflight.status).toBe(204);
+
+    const ogEmpty = handleOgApiRequest(
+      new Request('https://studio.agentlens.dev/api/og?domain=&sFetch=')
+    );
+    expect(ogEmpty.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+    expect(ogEmpty.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(await ogEmpty.text()).toContain('agentlens.dev');
   });
 });

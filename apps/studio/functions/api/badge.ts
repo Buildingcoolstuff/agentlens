@@ -2,6 +2,7 @@ import {
   buildShieldsEndpointJson,
   generateSvgBadge,
   generateUnavailableBadge,
+  stripXmlControlChars,
   type BadgeStyle,
 } from '@agentlens/core';
 import type { PagesContext } from '../types.js';
@@ -22,6 +23,7 @@ function svgResponse(svg: string, cacheControl: string, status = 200): Response 
       'Cache-Control': cacheControl,
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'",
     },
   });
 }
@@ -33,6 +35,7 @@ function shieldsJsonResponse(payload: unknown, cacheControl: string, status = 20
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': cacheControl,
       'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
@@ -46,26 +49,46 @@ export async function handleBadgeApiRequest(request: Request): Promise<Response>
   const reqUrl = new URL(request.url);
   const targetInput =
     reqUrl.searchParams.get('url') ?? reqUrl.searchParams.get('domain') ?? '';
-  const label = (reqUrl.searchParams.get('label') ?? 'GEO Readiness').slice(0, 40) || 'GEO Readiness';
+  const cleanLabel = stripXmlControlChars(reqUrl.searchParams.get('label') ?? 'GEO Readiness').trim();
+  const label = cleanLabel.slice(0, 40) || 'GEO Readiness';
   const style = normalizeStyle(reqUrl.searchParams.get('style'));
   const metric = reqUrl.searchParams.get('metric') === 'sRender' ? 'sRender' : 'sFetch';
   const isShieldsJson =
     reqUrl.searchParams.get('format') === 'shields' ||
     reqUrl.searchParams.get('shields') === '1';
 
-  // Deterministic preview score override when explicitly specified (e.g. Studio modal / README preview)
+  // Preview score mode is permitted only when no third-party domain/url is asserted.
   const scoreParam = reqUrl.searchParams.get('score');
   if (scoreParam !== null && scoreParam.trim() !== '') {
+    if (targetInput.trim() !== '') {
+      const reason = 'score override disallowed';
+      if (isShieldsJson) {
+        return shieldsJsonResponse(
+          { schemaVersion: 1, label, message: reason, color: 'lightgrey' },
+          'no-store',
+          400
+        );
+      }
+      return svgResponse(generateUnavailableBadge(label, reason, style), 'no-store', 400);
+    }
+
     const parsedScore = Number(scoreParam);
     if (!Number.isFinite(parsedScore)) {
+      if (isShieldsJson) {
+        return shieldsJsonResponse(
+          { schemaVersion: 1, label, message: 'invalid score', color: 'lightgrey' },
+          'no-store',
+          400
+        );
+      }
       const svg = generateUnavailableBadge(label, 'invalid score', style);
       return svgResponse(svg, 'no-store', 400);
     }
 
     if (isShieldsJson) {
-      return shieldsJsonResponse(buildShieldsEndpointJson(parsedScore, label), EDGE_CACHE_24H);
+      return shieldsJsonResponse(buildShieldsEndpointJson(parsedScore, label), 'no-store');
     }
-    return svgResponse(generateSvgBadge(parsedScore, { label, style }), EDGE_CACHE_24H);
+    return svgResponse(generateSvgBadge(parsedScore, { label, style }), 'no-store');
   }
 
   if (!targetInput.trim()) {

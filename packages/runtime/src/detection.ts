@@ -53,10 +53,15 @@ export function detectExplicitReferrer(): { detected: boolean; source: string | 
       }
     }
 
-    // Match explicit AI domain in utm_source
+    // Match explicit AI domain in utm_source (token/domain exact or subdomain match)
     if (utmSource) {
       for (const domain of AI_DOMAINS) {
-        if (utmSource === domain || utmSource.includes(domain.split('.')[0] || '')) {
+        const brandSlug = domain.split('.')[0] || '';
+        if (
+          utmSource === domain ||
+          utmSource === brandSlug ||
+          new RegExp(`(?:^|[._-])${brandSlug}(?:$|[._-])`, 'i').test(utmSource)
+        ) {
           return { detected: true, source: domain };
         }
       }
@@ -67,9 +72,9 @@ export function detectExplicitReferrer(): { detected: boolean; source: string | 
       return { detected: true, source: utmSource || 'ai-search' };
     }
 
-    const referrer = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : '';
+    const referrer = document.referrer ? new URL(document.referrer).hostname.toLowerCase().replace(/\.+$/, '') : '';
     for (const domain of AI_DOMAINS) {
-      if (referrer.includes(domain)) {
+      if (referrer === domain || referrer.endsWith(`.${domain}`)) {
         return { detected: true, source: domain };
       }
     }
@@ -125,9 +130,18 @@ export function detectLandingInference(): {
     const hashId = hash.slice(1).trim();
     if (hashId) {
       const anchored = document.getElementById(hashId);
-      const sectionFromHash =
-        anchored?.closest('[data-agent-section]') ||
-        document.querySelector(`[data-agent-section="${hashId.replace(/"/g, '\\"')}"]`);
+      let sectionFromHash: Element | null = anchored?.closest('[data-agent-section]') ?? null;
+      if (!sectionFromHash) {
+        try {
+          const escapedAttr =
+            typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+              ? CSS.escape(hashId)
+              : hashId.replace(/(["\\])/g, '\\$1');
+          sectionFromHash = document.querySelector(`[data-agent-section="${escapedAttr}"]`);
+        } catch {
+          sectionFromHash = null;
+        }
+      }
       if (sectionFromHash) {
         targetSection = sectionFromHash.getAttribute('data-agent-section');
       }
@@ -243,13 +257,23 @@ export function createAiArrivalEvent(
   };
 }
 
+function getSafeSessionStorage(): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads lightweight privacy-first AI arrival events recorded in sessionStorage only.
  */
 export function getSessionArrivals(): AiArrivalEvent[] {
-  if (typeof window === 'undefined' || !window.sessionStorage) return [];
+  const storage = getSafeSessionStorage();
+  if (!storage) return [];
   try {
-    const raw = window.sessionStorage.getItem(SESSION_ARRIVAL_STORAGE_KEY);
+    const raw = storage.getItem(SESSION_ARRIVAL_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as AiArrivalEvent[]) : [];
@@ -265,11 +289,12 @@ export function recordSessionArrival(
   event: AiArrivalEvent,
   maxEntries = 20
 ): AiArrivalEvent[] {
-  if (typeof window === 'undefined' || !window.sessionStorage) return [];
+  const storage = getSafeSessionStorage();
+  if (!storage) return [];
   try {
     const existing = getSessionArrivals();
-    const updated = [...existing, event].slice(-maxEntries);
-    window.sessionStorage.setItem(SESSION_ARRIVAL_STORAGE_KEY, JSON.stringify(updated));
+    const updated = maxEntries <= 0 ? [] : [...existing, event].slice(-maxEntries);
+    storage.setItem(SESSION_ARRIVAL_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   } catch {
     return [];
@@ -280,9 +305,10 @@ export function recordSessionArrival(
  * Clears in-tab sessionStorage arrival history.
  */
 export function clearSessionArrivals(): void {
-  if (typeof window === 'undefined' || !window.sessionStorage) return;
+  const storage = getSafeSessionStorage();
+  if (!storage) return;
   try {
-    window.sessionStorage.removeItem(SESSION_ARRIVAL_STORAGE_KEY);
+    storage.removeItem(SESSION_ARRIVAL_STORAGE_KEY);
   } catch {
     // ignore storage access errors
   }

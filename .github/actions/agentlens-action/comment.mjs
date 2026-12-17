@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 export const DEFAULT_STICKY_MARKER = '<!-- agentlens-pr-comment -->';
+const MAX_PR_COMMENT_LENGTH = 65000;
 
 /**
  * Finds an existing AgentLens sticky PR comment matching specific or default markers.
@@ -13,6 +14,9 @@ export function findStickyComment(comments, commentKey = '') {
   return comments.find(
     (comment) =>
       typeof comment?.body === 'string' &&
+      (!comment.user ||
+        comment.user.type === 'Bot' ||
+        comment.user.login === 'github-actions[bot]') &&
       markers.some((marker) => comment.body.includes(marker))
   );
 }
@@ -38,9 +42,13 @@ export async function upsertStickyPrComment({
     return { action: 'skipped', reason: 'no-pr-context' };
   }
 
-  const body = fs.readFileSync(markdownPath, 'utf8').trim();
+  let body = fs.readFileSync(markdownPath, 'utf8').trim();
   if (!body) {
     return { action: 'skipped', reason: 'empty-markdown' };
+  }
+  if (body.length > MAX_PR_COMMENT_LENGTH) {
+    const suffix = '\n\n> ⚠️ *Report truncated to fit GitHub PR comment size limit.*\n';
+    body = `${body.slice(0, MAX_PR_COMMENT_LENGTH - suffix.length)}${suffix}`;
   }
 
   try {

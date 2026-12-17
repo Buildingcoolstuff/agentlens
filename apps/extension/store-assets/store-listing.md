@@ -23,5 +23,4 @@ Make your website crystal clear to AI search engines (ChatGPT Search / `OAI-Sear
 ## Single Purpose & Permissions Justification
 - **`activeTab` & `<all_urls>` host permission:** Used solely on user invocation to read the active page's live DOM (`document.documentElement.outerHTML`) and fetch its unrendered server HTML (`credentials: 'omit'`) and `/robots.txt` for client-side comparison.
 - **`scripting`:** Used exclusively to inject the AgentLens inspector content script on tabs that were already open before the extension was installed or reloaded.
-- **`storage`:** Stores lightweight local extension UI preferences.
 - **Privacy Guarantee:** AgentLens never tracks browsing history, sends page contents to third-party servers, sets analytics cookies, or sells user data.

@@ -3,14 +3,19 @@
  *
  * Implements Issue #12: discovers page URLs across sitemap.xml / <sitemapindex>
  * documents (including gzip-compressed .xml.gz) and concurrently audits pages
- * with configurable concurrency limits, rate-limiting, and origin-cached robots.txt.
+ * with configurable concurrency limits, rate-limiting, SSRF/redirect guards, and origin-cached robots.txt.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
-import { auditAndScore } from '@agentlens/core';
+import {
+  auditAndScore,
+  isSafePublicHostname,
+  readResponseTextWithLimit,
+  safeFetchWithGuards,
+} from '@agentlens/core';
 import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 import { renderHydratedDom } from './render.js';
 
@@ -24,6 +29,7 @@ export interface SitemapDiscoveryOptions {
   maxDepth?: number;
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  allowPrivate?: boolean;
 }
 
 export interface SitemapDiscoveryResult {
@@ -50,26 +56,42 @@ export interface SitemapBatchOptions {
   ncsConfig?: FactsConfig['ncs'];
   fetchFn?: typeof fetch;
   timeoutMs?: number;
+  allowPrivate?: boolean;
   onProgress?: (completed: number, total: number, current: BatchPageAudit) => void;
 }
 
 const DEFAULT_CRAWLER_UA =
   'Mozilla/5.0 (compatible; AgentLens-AuditBot/1.0; +https://agentlens.dev)';
+const MAX_SITEMAP_OR_HTML_BYTES = 2 * 1024 * 1024; // 2 MB
+
+const NAMED_XML_ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+};
 
 function decodeXmlEntities(raw: string): string {
-  return raw
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;|&#39;/g, "'")
+  // Strip outer CDATA wrapper if present and decode entities in a single non-re-entrant pass
+  const stripped = raw.trim().replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1');
+  return stripped
+    .replace(/&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-f]+));/gi, (full, named, dec, hex) => {
+      if (named) {
+        return NAMED_XML_ENTITIES[String(named).toLowerCase()] ?? full;
+      }
+      const codePoint = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+      if (Number.isInteger(codePoint) && codePoint > 0 && codePoint <= 0x10ffff) {
+        return String.fromCodePoint(codePoint);
+      }
+      return full;
+    })
     .trim();
 }
 
 function extractLocValues(fragment: string): string[] {
   const results: string[] = [];
-  const locRegex = /<loc(?:\s[^>]*)?>([\s\S]*?)<\/loc>/gi;
+  const locRegex = /<(?:[a-z_][\w.-]*:)?loc(?:\s[^>]*)?>([\s\S]*?)<\/(?:[a-z_][\w.-]*:)?loc>/gi;
   let match: RegExpExecArray | null;
   while ((match = locRegex.exec(fragment)) !== null) {
     const cleaned = decodeXmlEntities(match[1] ?? '');
@@ -81,20 +103,32 @@ function extractLocValues(fragment: string): string[] {
 }
 
 /**
- * Parses standard XML `<urlset>` sitemaps and `<sitemapindex>` files deterministically.
+ * Parses standard XML `<urlset>` sitemaps and `<sitemapindex>` files deterministically
+ * (supporting optional XML namespace prefixes, CDATA blocks, comments, and numeric/named entities).
  */
 export function parseSitemapXml(xmlText: string): ParsedSitemapXml {
-  const withoutComments = xmlText.replace(/<!--[\s\S]*?-->/g, '');
+  // Extract CDATA placeholders first so HTML comments inside CDATA aren't stripped and comments outside are
+  const cdataPlaceholders: string[] = [];
+  const protectedCdata = xmlText.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, (match) => {
+    const idx = cdataPlaceholders.push(match) - 1;
+    return `__AGENTLENS_CDATA_${idx}__`;
+  });
+  const withoutComments = protectedCdata
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/__AGENTLENS_CDATA_(\d+)__/g, (_m, idx) => cdataPlaceholders[Number(idx)] ?? '');
+
   const urls: string[] = [];
   const childSitemaps: string[] = [];
 
-  const sitemapTagRegex = /<sitemap(?:\s[^>]*)?>([\s\S]*?)<\/sitemap>/gi;
+  const sitemapTagRegex =
+    /<(?:[a-z_][\w.-]*:)?sitemap(?:\s[^>]*)?>([\s\S]*?)<\/(?:[a-z_][\w.-]*:)?sitemap>/gi;
   let sitemapMatch: RegExpExecArray | null;
   while ((sitemapMatch = sitemapTagRegex.exec(withoutComments)) !== null) {
     childSitemaps.push(...extractLocValues(sitemapMatch[1] ?? ''));
   }
 
-  const urlTagRegex = /<url(?:\s[^>]*)?>([\s\S]*?)<\/url>/gi;
+  const urlTagRegex =
+    /<(?:[a-z_][\w.-]*:)?url(?:\s[^>]*)?>([\s\S]*?)<\/(?:[a-z_][\w.-]*:)?url>/gi;
   let urlMatch: RegExpExecArray | null;
   while ((urlMatch = urlTagRegex.exec(withoutComments)) !== null) {
     urls.push(...extractLocValues(urlMatch[1] ?? ''));
@@ -103,7 +137,7 @@ export function parseSitemapXml(xmlText: string): ParsedSitemapXml {
   // Handle minimal `<urlset>` / custom feeds where <loc> is not wrapped inside <url> or <sitemap>
   if (urls.length === 0 && childSitemaps.length === 0) {
     const allLocs = extractLocValues(withoutComments);
-    if (/<sitemapindex[\s>]/i.test(withoutComments)) {
+    if (/<(?:[a-z_][\w.-]*:)?sitemapindex[\s>]/i.test(withoutComments)) {
       childSitemaps.push(...allLocs);
     } else {
       urls.push(...allLocs);
@@ -124,7 +158,10 @@ function isHttpUrl(input: string): boolean {
 
 function maybeGunzipBuffer(buf: Buffer): string {
   if (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
-    return zlib.gunzipSync(buf).toString('utf8');
+    return zlib.gunzipSync(buf, { maxOutputLength: MAX_SITEMAP_OR_HTML_BYTES }).toString('utf8');
+  }
+  if (buf.length > MAX_SITEMAP_OR_HTML_BYTES) {
+    throw new Error(`Sitemap payload exceeds ${MAX_SITEMAP_OR_HTML_BYTES} byte limit.`);
   }
   return buf.toString('utf8');
 }
@@ -133,59 +170,85 @@ function normalizeCandidateTarget(
   candidate: string,
   parentSource: string,
   parentIsLocal: boolean,
-  baseLocalDir: string | null
+  baseLocalDirReal: string | null,
+  allowPrivate: boolean
 ): { resolved: string; isLocal: boolean } | null {
   if (isHttpUrl(candidate)) {
-    return { resolved: candidate, isLocal: false };
+    const parsed = new URL(candidate);
+    if (!allowPrivate && !isSafePublicHostname(parsed.hostname)) {
+      return null;
+    }
+    return { resolved: parsed.toString(), isLocal: false };
   }
 
   // Security guard: remote HTTP sitemaps may never point to local filesystem paths or file:// URIs
-  if (!parentIsLocal || !baseLocalDir) {
-    return null;
-  }
-
-  if (/^file:/i.test(candidate)) {
+  if (!parentIsLocal || !baseLocalDirReal || /^file:/i.test(candidate)) {
     return null;
   }
 
   const resolvedPath = path.resolve(path.dirname(parentSource), candidate);
-  const rel = path.relative(baseLocalDir, resolvedPath);
+  const candidateReal = fs.existsSync(resolvedPath)
+    ? fs.realpathSync(resolvedPath)
+    : resolvedPath;
+  const rel = path.relative(baseLocalDirReal, candidateReal);
   if (rel.startsWith('..') || path.isAbsolute(rel)) {
     return null;
   }
-  return { resolved: resolvedPath, isLocal: true };
+  return { resolved: candidateReal, isLocal: true };
 }
 
-async function fetchTextWithTimeout(
+async function fetchGuardedContent(
   url: string,
   fetchFn: typeof fetch,
   timeoutMs: number,
-  accept: string
-): Promise<{ ok: boolean; status: number; statusText: string; text: string }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetchFn(url, {
-      headers: {
-        'User-Agent': DEFAULT_CRAWLER_UA,
-        Accept: accept,
-        'Cache-Control': 'no-cache, no-store',
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      return { ok: false, status: res.status, statusText: res.statusText, text: '' };
+  accept: string,
+  allowPrivate: boolean,
+  maxBytes = MAX_SITEMAP_OR_HTML_BYTES,
+  isGzipSitemap = false
+): Promise<{ ok: boolean; status: number; statusText: string; text: string; finalUrl: string }> {
+  const { response, finalUrl } = await safeFetchWithGuards(url, {
+    fetchFn,
+    timeoutMs,
+    maxRedirects: 3,
+    allowPrivate,
+    headers: {
+      'User-Agent': DEFAULT_CRAWLER_UA,
+      Accept: accept,
+      'Cache-Control': 'no-cache, no-store',
+    },
+  });
+
+  if (!response.ok) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // ignore
     }
-    const rawBuf = Buffer.from(await res.arrayBuffer());
+    return { ok: false, status: response.status, statusText: response.statusText, text: '', finalUrl };
+  }
+
+  if (isGzipSitemap) {
+    const buf = Buffer.from(await response.arrayBuffer());
+    if (buf.length > maxBytes) {
+      throw new Error(`Sitemap payload exceeds ${maxBytes} bytes.`);
+    }
     return {
       ok: true,
-      status: res.status,
-      statusText: res.statusText,
-      text: maybeGunzipBuffer(rawBuf),
+      status: response.status,
+      statusText: response.statusText,
+      text: maybeGunzipBuffer(buf),
+      finalUrl,
     };
-  } finally {
-    clearTimeout(timer);
   }
+
+  const text = await readResponseTextWithLimit(response, maxBytes);
+  return {
+    ok: true,
+    status: response.status,
+    statusText: response.statusText,
+    text,
+    finalUrl,
+  };
 }
 
 /**
@@ -222,6 +285,7 @@ export async function discoverSitemapUrls(
   const maxDepth = Math.max(0, options.maxDepth ?? 2);
   const fetchFn = options.fetchFn ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? 15000;
+  const allowPrivate = options.allowPrivate ?? false;
 
   const localRootPath = !isHttpUrl(sitemapSource) ? path.resolve(process.cwd(), sitemapSource) : null;
   const rootIsLocal = Boolean(
@@ -232,8 +296,10 @@ export async function discoverSitemapUrls(
     throw new Error(`Invalid or unreachable sitemap source: ${sitemapSource}`);
   }
 
-  const baseLocalDir = rootIsLocal && localRootPath ? path.dirname(localRootPath) : null;
-  const startSource = rootIsLocal && localRootPath ? localRootPath : sitemapSource;
+  const baseLocalDirReal =
+    rootIsLocal && localRootPath ? fs.realpathSync(path.dirname(localRootPath)) : null;
+  const startSource =
+    rootIsLocal && localRootPath ? fs.realpathSync(localRootPath) : sitemapSource;
 
   const visitedSitemaps = new Set<string>();
   const scannedSitemaps: string[] = [];
@@ -258,17 +324,33 @@ export async function discoverSitemapUrls(
 
     let xmlText = '';
     if (current.isLocal) {
-      xmlText = maybeGunzipBuffer(fs.readFileSync(current.source));
+      try {
+        if (!fs.existsSync(current.source) || !fs.statSync(current.source).isFile()) {
+          if (current.depth === 0) {
+            throw new Error(`Local sitemap file not found: ${current.source}`);
+          }
+          continue;
+        }
+        xmlText = maybeGunzipBuffer(fs.readFileSync(current.source));
+      } catch (err) {
+        if (current.depth === 0) throw err;
+        continue;
+      }
     } else {
-      const response = await fetchTextWithTimeout(
+      const response = await fetchGuardedContent(
         current.source,
         fetchFn,
         timeoutMs,
-        'application/xml,text/xml,application/xhtml+xml,*/*'
+        'application/xml,text/xml,application/xhtml+xml,*/*',
+        allowPrivate,
+        MAX_SITEMAP_OR_HTML_BYTES,
+        true
       );
       if (!response.ok) {
         if (current.depth === 0) {
-          throw new Error(`Failed to fetch sitemap (${response.status} ${response.statusText}): ${current.source}`);
+          throw new Error(
+            `Failed to fetch sitemap (${response.status} ${response.statusText}): ${current.source}`
+          );
         }
         continue;
       }
@@ -283,7 +365,8 @@ export async function discoverSitemapUrls(
         candidateUrl,
         current.source,
         current.isLocal,
-        baseLocalDir
+        baseLocalDirReal,
+        allowPrivate
       );
       if (!normalized) continue;
       if (!discoveredSet.has(normalized.resolved)) {
@@ -301,7 +384,8 @@ export async function discoverSitemapUrls(
           childLoc,
           current.source,
           current.isLocal,
-          baseLocalDir
+          baseLocalDirReal,
+          allowPrivate
         );
         if (normalizedChild && !visitedSitemaps.has(normalizedChild.resolved)) {
           queue.push({
@@ -343,6 +427,7 @@ export async function crawlSitemapBatch(
   const delayMs = Math.max(0, options.delayMs ?? 100);
   const fetchFn = options.fetchFn ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? 15000;
+  const allowPrivate = options.allowPrivate ?? false;
 
   const robotsCache = new Map<string, Promise<string | null>>();
 
@@ -350,9 +435,26 @@ export async function crawlSitemapBatch(
     const existing = robotsCache.get(origin);
     if (existing) return existing;
 
-    const promise = fetchTextWithTimeout(`${origin}/robots.txt`, fetchFn, timeoutMs, 'text/plain,*/*')
-      .then((res) => (res.ok ? res.text : null))
-      .catch(() => null);
+    const promise = fetchGuardedContent(
+      `${origin}/robots.txt`,
+      fetchFn,
+      Math.min(timeoutMs, 8000),
+      'text/plain,*/*',
+      allowPrivate,
+      512 * 1024,
+      false
+    )
+      .then((res) => {
+        if (res.ok) return res.text;
+        if (res.status === 404 || res.status === 410) return null;
+        // Transient HTTP errors (429/5xx) should not permanently poison the origin cache
+        robotsCache.delete(origin);
+        return null;
+      })
+      .catch(() => {
+        robotsCache.delete(origin);
+        return null;
+      });
     robotsCache.set(origin, promise);
     return promise;
   };
@@ -395,7 +497,15 @@ export async function crawlSitemapBatch(
         } else {
           const parsedUrl = new URL(target);
           const [htmlResponse, originRobots] = await Promise.all([
-            fetchTextWithTimeout(target, fetchFn, timeoutMs, 'text/html,application/xhtml+xml,*/*'),
+            fetchGuardedContent(
+              target,
+              fetchFn,
+              timeoutMs,
+              'text/html,application/xhtml+xml,*/*',
+              allowPrivate,
+              MAX_SITEMAP_OR_HTML_BYTES,
+              false
+            ),
             getRobotsForOrigin(parsedUrl.origin),
           ]);
           robotsTxt = originRobots;
@@ -413,12 +523,13 @@ export async function crawlSitemapBatch(
             continue;
           }
           rawHtml = htmlResponse.text;
+          targetUrlForReport = htmlResponse.finalUrl;
         }
 
         let hydratedHtml = rawHtml;
         let renderedVia: string | null = null;
         if (options.render) {
-          const renderResult = await renderHydratedDom(targetUrlForReport);
+          const renderResult = await renderHydratedDom(targetUrlForReport, { timeoutMs });
           if (renderResult.success && renderResult.html) {
             hydratedHtml = renderResult.html;
             renderedVia = renderResult.renderedVia;

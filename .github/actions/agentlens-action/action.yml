@@ -88,6 +88,9 @@ outputs:
   sarif-file:
     description: 'Path to generated SARIF v2.1.0 file.'
     value: ${{ steps.audit.outputs.sarif-file }}
+  sarif-category:
+    description: 'Scoped SARIF upload category matching optional comment-key.'
+    value: ${{ steps.audit.outputs.sarif-category }}
   report-file:
     description: 'Path to generated JSON AgentLensReport file.'
     value: ${{ steps.audit.outputs.report-file }}
@@ -150,11 +153,13 @@ runs:
       uses: github/codeql-action/upload-sarif@v3
       with:
         sarif_file: ${{ steps.audit.outputs.sarif-file }}
-        category: agentlens-geo
+        category: ${{ steps.audit.outputs.sarif-category }}
 
     - name: Enforce AgentLens Quality Gate
       if: ${{ steps.audit.outputs.exit-code != '0' }}
       shell: bash
+      env:
+        AUDIT_EXIT_CODE: ${{ steps.audit.outputs.exit-code }}
       run: |
-        echo "::error title=AgentLens Quality Gate Failed::AgentLens audit failed quality gate checks (exit code ${{ steps.audit.outputs.exit-code }}). Inspect the Step Summary or PR comment for exact remediation fixes."
+        echo "::error title=AgentLens Quality Gate Failed::AgentLens audit failed quality gate checks (exit code ${AUDIT_EXIT_CODE}). Inspect the Step Summary or PR comment for exact remediation fixes."
         exit 1
