@@ -46,16 +46,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Type Check Extension & Dependencies
-        run: pnpm --filter @agentlens/extension... check-types
-
       - name: Build Extension Workspace
-        run: pnpm --filter @agentlens/extension... build
+        run: pnpm exec turbo run build --filter=@agentlens/extension...
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+
+      - name: Type Check Extension & Dependencies
+        run: pnpm exec turbo run check-types --filter=@agentlens/extension...
         env:
           TURBO_TELEMETRY_DISABLED: 1
 
       - name: Run Extension Tests
-        run: pnpm --filter @agentlens/extension test
+        run: pnpm exec turbo run test --filter=@agentlens/extension
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
 
       - name: Validate MV3 Manifest, Store Assets & Build Zip
         run: pnpm --filter @agentlens/extension package
