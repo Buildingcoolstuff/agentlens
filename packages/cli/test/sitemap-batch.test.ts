@@ -302,6 +302,28 @@ describe('agentlens CLI — Sitemap XML Discovery & Batch Crawler (Issues #12 & 
 
       const executiveSingle = generateExecutiveSingleMarkdownReport(singleRes.report);
       expect(executiveSingle).toContain('Exact Remediation Code Snippets');
+
+      // Relative --json export resolves inside --output directory and invalid flags fail before creating dir
+      const relJsonOutDir = path.join(tmpDir, 'rel-json-out');
+      const customRelRes = await auditCommand(singleHtmlPath, {
+        output: relJsonOutDir,
+        json: 'nested/custom-report.json',
+        badge: false,
+        threshold: '0',
+        exitOnFail: false,
+      });
+      expect(customRelRes.passed).toBe(true);
+      expect(fs.existsSync(path.join(relJsonOutDir, 'nested/custom-report.json'))).toBe(true);
+
+      const nonExistentDir = path.join(tmpDir, 'should-not-be-created');
+      await expect(
+        auditCommand('https://garuda.dev', {
+          threshold: '80abc',
+          output: nonExistentDir,
+          exitOnFail: false,
+        })
+      ).rejects.toThrow(/Invalid value for --threshold/);
+      expect(fs.existsSync(nonExistentDir)).toBe(false);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

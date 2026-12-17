@@ -31,11 +31,15 @@ const HTML_COMMENT_REGEX = /<!--[\s\S]*?-->/g;
 const HTML_TAG_REGEX = /<[^>]+>/g;
 
 // Currency symbols and numerical formats
-const CURRENCY_OR_NUMERIC_REGEX = /(?:(?:[\$₹€£¥₩₪₫฿]|(?:\b(?:r\$|chf)\b))\s*\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*(?:usd|eur|inr|gbp|cad|aud|jpy|chf|brl|cny|sek|nok|krw|nzd|sgd|hkd|pln|zar|try|ils|zł|kr|%|kg|g|lbs|oz|km|miles|mph|fps|ms|sec|min|hours|gb|tb|mb|mah|wh|v|w|cm|mm|m)\b)/gi;
+const CURRENCY_OR_NUMERIC_SOURCE =
+  '(?:(?:[\\$₹€£¥₩₪₫฿]|(?:\\b(?:r\\$|chf)\\b))\\s*\\d+(?:[.,]\\d+)?|\\b\\d+(?:[.,]\\d+)?\\s*(?:usd|eur|inr|gbp|cad|aud|jpy|chf|brl|cny|sek|nok|krw|nzd|sgd|hkd|pln|zar|try|ils|zł|kr|%|kg|g|lbs|oz|km|miles|mph|fps|ms|sec|min|hours|gb|tb|mb|mah|wh|v|w|cm|mm|m)\\b)';
+const CURRENCY_OR_NUMERIC_REGEX = new RegExp(CURRENCY_OR_NUMERIC_SOURCE, 'gi');
+const CURRENCY_OR_NUMERIC_TEST_REGEX = new RegExp(CURRENCY_OR_NUMERIC_SOURCE, 'i');
 
-// Next.js App Router streaming markers
-const NEXTJS_SUSPENSE_DIV_REGEX = /<div\s+hidden\s+id="S:([^"]+)"[^>]*>([\s\S]*?)<\/div>/gi;
-const NEXTJS_SUSPENSE_TEMPLATE_REGEX = /<template\s+id="B:([^"]+)"[^>]*>([\s\S]*?)<\/template>/gi;
+// Next.js App Router streaming markers (supports either attribute ordering)
+const NEXTJS_SUSPENSE_DIV_REGEX =
+  /<div\b(?=[^>]*\bhidden\b)[^>]*\bid=["']S:([^"']+)["'][^>]*>([\s\S]*?)<\/div>/gi;
+const NEXTJS_SUSPENSE_TEMPLATE_REGEX = /<template\b[^>]*\bid=["']B:([^"']+)["'][^>]*>([\s\S]*?)<\/template>/gi;
 
 /**
  * Strips script, style, comments, and HTML tags to yield clean normalized text.
@@ -67,7 +71,7 @@ export function extractMainContent(html: string): { content: string; selector: s
   }
 
   // Try role="main"
-  const roleMatch = html.match(/<([a-z0-9-]+)[^>]*role=["']main["'][^>]*>([\s\S]*?)<\/\1>/i);
+  const roleMatch = html.match(/<([a-z][a-z0-9-]*)\b[^>]*role=["']main["'][^>]*>([\s\S]*?)<\/\1>/i);
   if (roleMatch && roleMatch[2]) {
     return { content: roleMatch[2], selector: `${roleMatch[1]}[role="main"]` };
   }
@@ -140,7 +144,8 @@ interface ElementTagInfo {
  */
 function extractElements(html: string): ElementTagInfo[] {
   const results: ElementTagInfo[] = [];
-  const elementRegex = /<([a-z1-6]+)([^>]*)>([\s\S]*?)<\/\1>/gi;
+  const elementRegex =
+    /<(?!area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr\b)([a-z][a-z0-9-]*)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
   let match: RegExpExecArray | null;
 
   while ((match = elementRegex.exec(html)) !== null) {
@@ -289,7 +294,7 @@ export function diffDualDOM(rawHtml: string, hydratedHtml: string): HydrationDif
       let category: GhostElement['category'] = 'spec';
       let severity: DeductionSeverity = 'medium';
 
-      if (CURRENCY_OR_NUMERIC_REGEX.test(el.text)) {
+      if (CURRENCY_OR_NUMERIC_TEST_REGEX.test(el.text)) {
         category = 'price';
         severity = 'critical';
       } else if (['h1', 'h2', 'h3'].includes(el.tag)) {

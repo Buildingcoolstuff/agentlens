@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  countWords,
+  createHttpUrlSchema,
+  startsWithBarePronoun,
+} from './utils.js';
 
 export const AvailabilitySchema = z.enum([
   'InStock',
@@ -9,22 +14,6 @@ export const AvailabilitySchema = z.enum([
 ]);
 
 export type Availability = z.infer<typeof AvailabilitySchema>;
-
-export const BARE_PRONOUNS = new Set([
-  'it', 'they', 'we', 'this', 'he', 'she', 'these', 'those', 'its', 'their', 'our', 'you',
-]);
-
-const UNICODE_WHITESPACE_REGEX = /[\s\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF]+/g;
-
-export function countWords(text: string): number {
-  return text.replace(UNICODE_WHITESPACE_REGEX, ' ').trim().split(/\s+/).filter(Boolean).length;
-}
-
-export function startsWithBarePronoun(text: string): boolean {
-  const normalized = text.replace(UNICODE_WHITESPACE_REGEX, ' ').trim();
-  const firstWord = normalized.split(/\s+/)[0]?.toLowerCase().replace(/[^a-z]/g, '');
-  return firstWord ? BARE_PRONOUNS.has(firstWord) : false;
-}
 
 export const QuotableSummarySchema = z
   .string()
@@ -48,8 +37,8 @@ export const OfferingSchema = z.object({
   asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/, 'asOf must be an ISO 8601 date or datetime'),
   quotableSummary: QuotableSummarySchema,
   specs: z.record(z.union([z.string(), z.number(), z.boolean()])).default({}),
-  url: z.string().url().optional(),
-  image: z.string().url().optional(),
+  url: createHttpUrlSchema('Offering URL must use http:// or https://').optional(),
+  image: createHttpUrlSchema('Offering image URL must use http:// or https://').optional(),
 });
 
 export type Offering = z.infer<typeof OfferingSchema>;

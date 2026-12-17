@@ -61,25 +61,39 @@ export function initAgentLensRuntime(
     return () => {};
   }
 
+  let cancelled = false;
   let cleanupBar: (() => void) | null = null;
+  let rafId: number | null = null;
 
   const cancelLatch = createInputLatch(() => {
-    // Human is actively interacting
+    cancelled = true;
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
   });
 
   const onReady = () => {
+    if (cancelled) return;
     const facts = extractPageFacts();
+    if (cancelled) return;
     cleanupBar = mountContinuityBar(facts);
   };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', onReady, { once: true });
   } else {
-    requestAnimationFrame(onReady);
+    rafId = requestAnimationFrame(onReady);
   }
 
   return () => {
+    cancelled = true;
     cancelLatch();
+    document.removeEventListener('DOMContentLoaded', onReady);
+    if (rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
     if (cleanupBar) cleanupBar();
   };
 }

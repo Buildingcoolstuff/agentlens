@@ -27,6 +27,40 @@ export interface ClaimVerificationResult {
   confidence: number; // 1.0 for deterministic rule matches
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const NEGATION_CUES =
+  '(?:not|no|never|cannot|can\'t|couldn\'t|isn\'t|aren\'t|doesn\'t|does\\s+not|don\'t|do\\s+not|won\'t|will\\s+not|lacks?|without|non[-\\s]?)';
+
+function isTermNegatedAt(normClaim: string, term: string): { matched: boolean; negated: boolean } {
+  const escaped = escapeRegExp(term);
+  const boundaryPattern = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'gi');
+
+  let match: RegExpExecArray | null;
+  let anyMatch = false;
+  let allNegated = true;
+
+  while ((match = boundaryPattern.exec(normClaim)) !== null) {
+    anyMatch = true;
+    // Check leading separator offset inside match[0]
+    const leadingNonAlnum = /^[a-z0-9]/i.test(match[0]) ? 0 : 1;
+    const termStart = match.index + leadingNonAlnum;
+    const windowBefore = normClaim.slice(Math.max(0, termStart - 45), termStart);
+    // Stop negation window at clause boundaries (punctuation like '.', ';', ',', 'but')
+    const currentClause = windowBefore.split(/[.,;]|(?:\bbut\b)/).pop() ?? windowBefore;
+    const hasNegation = new RegExp(`(?:^|\\b)${NEGATION_CUES}\\s*(?:\\w+\\s+){0,3}$`, 'i').test(
+      currentClause
+    );
+    if (!hasNegation) {
+      allNegated = false;
+    }
+  }
+
+  return { matched: anyMatch, negated: anyMatch && allNegated };
+}
+
 /**
  * Checks an array of NCS constraints for expired reviewBy dates.
  */
@@ -63,42 +97,43 @@ export function verifyClaimAgainstNcs(
   ncs: NegativeConstraintSchemaV1Type
 ): ClaimVerificationResult {
   const normClaim = claim.toLowerCase().trim();
+  let firstSupported: ClaimVerificationResult | null = null;
 
-  // 1. Check Negative Constraints
+  // 1. Check ALL Negative Constraints so a valid support on #1 never hides a contradiction on #2
   for (const constraint of ncs.constraints) {
-    const terms = [constraint.capability.toLowerCase(), ...constraint.aliases.map((a) => a.toLowerCase())];
+    const terms = [
+      constraint.capability.toLowerCase(),
+      ...constraint.aliases.map((a) => a.toLowerCase()),
+    ].filter((t) => t.trim().length > 0);
 
     for (const term of terms) {
-      if (normClaim.includes(term)) {
-        // Check if the claim is asserting this capability affirmatively or inquiring about it
-        // If the claim asserts the forbidden feature (e.g., "is waterproof", "supports waterproof", "has waterproof")
-        const isAssertingAffirmative =
-          !normClaim.includes('not ' + term) &&
-          !normClaim.includes('no ' + term) &&
-          !normClaim.includes('cannot ' + term) &&
-          !normClaim.includes('does not ' + term) &&
-          !normClaim.includes('never ' + term);
+      const check = isTermNegatedAt(normClaim, term);
+      if (!check.matched) continue;
 
-        if (isAssertingAffirmative) {
-          return {
-            status: 'contradicted',
-            claim,
-            matchedConstraint: constraint,
-            reason: `Claim contradicts negative constraint [${constraint.id}]: "${constraint.statement}". Evidence: ${constraint.evidence}`,
-            confidence: 1.0,
-          };
-        } else {
-          // If the claim is affirming the boundary (e.g., "is not waterproof"), it is supported!
-          return {
-            status: 'supported',
-            claim,
-            matchedConstraint: constraint,
-            reason: `Claim correctly reflects negative constraint [${constraint.id}]: "${constraint.statement}"`,
-            confidence: 1.0,
-          };
-        }
+      if (!check.negated) {
+        return {
+          status: 'contradicted',
+          claim,
+          matchedConstraint: constraint,
+          reason: `Claim contradicts negative constraint [${constraint.id}]: "${constraint.statement}". Evidence: ${constraint.evidence}`,
+          confidence: 1.0,
+        };
+      }
+
+      if (!firstSupported) {
+        firstSupported = {
+          status: 'supported',
+          claim,
+          matchedConstraint: constraint,
+          reason: `Claim correctly reflects negative constraint [${constraint.id}]: "${constraint.statement}"`,
+          confidence: 1.0,
+        };
       }
     }
+  }
+
+  if (firstSupported) {
+    return firstSupported;
   }
 
   // 2. Check Closed World Declarations
@@ -106,10 +141,8 @@ export function verifyClaimAgainstNcs(
     const normalizedMembers = cw.members.map((m) => m.toLowerCase());
     const classLower = cw.class.toLowerCase();
 
-    // If the claim mentions the class (e.g. "operating system" or "supported formats")
     if (normClaim.includes(classLower)) {
-      // Check if any member is present
-      const foundMember = normalizedMembers.some((m) => normClaim.includes(m));
+      const foundMember = normalizedMembers.some((m) => isTermNegatedAt(normClaim, m).matched);
       if (!foundMember) {
         return {
           status: 'contradicted',

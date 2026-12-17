@@ -5,6 +5,8 @@ import { handleAuditApiRequest } from './functions/api/audit.js';
 import { handleBadgeApiRequest } from './functions/api/badge.js';
 import { handleOgApiRequest } from './functions/api/og.js';
 
+const MAX_DEV_POST_BYTES = 2 * 1024 * 1024;
+
 function studioDevApiPlugin(): Plugin {
   return {
     name: 'agentlens-studio-dev-api',
@@ -24,13 +26,22 @@ function studioDevApiPlugin(): Plugin {
           }
 
           try {
-            const fullUrl = `http://${req.headers.host || 'localhost'}${reqUrl}`;
+            const fullUrl = new URL(reqUrl, 'http://localhost').toString();
             let webReq: Request;
 
             if (req.method === 'POST') {
               const chunks: Buffer[] = [];
+              let totalBytes = 0;
               for await (const chunk of req) {
-                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                totalBytes += buf.byteLength;
+                if (totalBytes > MAX_DEV_POST_BYTES) {
+                  res.statusCode = 413;
+                  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                  res.end(JSON.stringify({ error: 'Request body exceeds 2 MB limit.' }));
+                  return;
+                }
+                chunks.push(buf);
               }
               webReq = new Request(fullUrl, {
                 method: 'POST',

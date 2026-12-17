@@ -218,4 +218,56 @@ describe('@agentlens/schema — Complete facts.config.json', () => {
     const res = FactsConfigSchema.safeParse(fullConfig);
     expect(res.success).toBe(true);
   });
+
+  it('rejects unsafe URL schemes, domain lookalikes, invalid calendar dates, and contraction bare pronouns', () => {
+    const xssUrl = EntityIdentitySchema.safeParse({
+      id: 'https://agentlens.dev/#org',
+      name: 'AgentLens',
+      legalName: 'AgentLens Inc.',
+      url: 'javascript:alert(1)',
+      logo: 'https://agentlens.dev/logo.png',
+      sameAs: ['https://www.wikidata.org/entity/Q105638'],
+    });
+    expect(xssUrl.success).toBe(false);
+
+    const lookalikeSameAs = EntityIdentitySchema.safeParse({
+      id: 'https://agentlens.dev/#org',
+      name: 'AgentLens',
+      legalName: 'AgentLens Inc.',
+      url: 'https://agentlens.dev',
+      logo: 'https://agentlens.dev/logo.png',
+      sameAs: ['https://fakewikidata.org/entity/Q105638'],
+    });
+    expect(lookalikeSameAs.success).toBe(false);
+
+    const badDate = NcsConstraintSchema.safeParse({
+      id: 'nc-bad-date',
+      capability: 'offline',
+      value: false,
+      modality: 'cannot',
+      statement: 'No. AgentLens does not operate offline without connectivity.',
+      asOf: '2026-02-31',
+      reviewBy: '2027-06-01',
+    });
+    expect(badDate.success).toBe(false);
+
+    expect(
+      isConstraintExpired(
+        {
+          id: 'nc-corrupt',
+          capability: 'offline',
+          value: false,
+          modality: 'cannot',
+          statement: 'No. AgentLens cannot work offline.',
+          asOf: '2026-01-01',
+          reviewBy: 'not-a-date',
+        },
+        new Date('2026-06-01')
+      )
+    ).toBe(true);
+
+    expect(startsWithBarePronoun("They're built for speed.")).toBe(true);
+    expect(validateSubjectFirst('We deliver zero latency.', '')).toBe(false);
+    expect(validateSubjectFirst('AgentLens delivers zero latency.', '')).toBe(true);
+  });
 });

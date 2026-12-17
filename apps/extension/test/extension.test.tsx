@@ -249,6 +249,47 @@ describe('@agentlens/extension — Chrome MV3 Enhancements & Packaging (Issues #
       const assetsCheck = validateStoreAssets(storeDir);
       expect(assetsCheck.errors).toEqual([]);
       expect(assetsCheck.valid).toBe(true);
+
+      // Security checks on extension URLs, JSX patch escaping, and MV3 CSP/PNG validation
+      expect(isRestrictedBrowserUrl('file:///etc/passwd')).toBe(true);
+      expect(isRestrictedBrowserUrl('https://chromewebstore.google.com/detail/foo')).toBe(true);
+
+      const xssPatch = generateNextJsPatch(
+        {
+          suspenseIds: ['S:1 */ alert(1) /*'],
+          missingPrices: ['$1,299.00'],
+          missingHeadings: ['Acme {Widget} </script>'],
+          rawJsonLdCount: 0,
+          hydratedJsonLdCount: 1,
+          missingJsonLdCount: 1,
+          rawLines: [],
+          hydratedLines: [],
+        },
+        'https://acme.example.com'
+      );
+      expect(xssPatch).toContain('\\\\u003c/script\\\\u003e');
+      expect(xssPatch).toContain('<h1>{"Acme {Widget} </script>"}</h1>');
+
+      const cspTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentlens-ext-csp-'));
+      try {
+        fs.writeFileSync(
+          path.join(cspTmpDir, 'manifest.json'),
+          JSON.stringify({
+            manifest_version: 3,
+            name: 'Unsafe',
+            version: '1.0.0',
+            description: 'Test',
+            content_security_policy: {
+              extension_pages: "script-src 'self' 'unsafe-inline' https://evil.com",
+            },
+          })
+        );
+        const badCsp = validateExtensionDist(cspTmpDir);
+        expect(badCsp.valid).toBe(false);
+        expect(badCsp.errors.some((e: string) => e.includes('CSP'))).toBe(true);
+      } finally {
+        fs.rmSync(cspTmpDir, { recursive: true, force: true });
+      }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

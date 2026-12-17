@@ -81,12 +81,12 @@ export function extractJsonLdBlocks(html: string): { nodes: JsonLdNode[]; syntax
   return { nodes, syntaxErrors, count };
 }
 
-function flattenJsonLd(item: unknown, out: JsonLdNode[]): void {
-  if (!item || typeof item !== 'object') return;
+function flattenJsonLd(item: unknown, out: JsonLdNode[], depth = 0): void {
+  if (!item || typeof item !== 'object' || depth > 12) return;
 
   if (Array.isArray(item)) {
     for (const el of item) {
-      flattenJsonLd(el, out);
+      flattenJsonLd(el, out, depth + 1);
     }
     return;
   }
@@ -95,7 +95,7 @@ function flattenJsonLd(item: unknown, out: JsonLdNode[]): void {
 
   if (obj['@graph'] && Array.isArray(obj['@graph'])) {
     for (const g of obj['@graph']) {
-      flattenJsonLd(g, out);
+      flattenJsonLd(g, out, depth + 1);
     }
     return;
   }
@@ -104,27 +104,34 @@ function flattenJsonLd(item: unknown, out: JsonLdNode[]): void {
   if (rawType) {
     const typeStr = Array.isArray(rawType) ? rawType.join(', ') : String(rawType);
 
-    // Extract potential price
+    // Extract potential price (explicitly preserving numeric 0)
     let price: string | number | undefined;
     let priceCurrency: string | undefined;
 
     if (obj['offers']) {
-      const offers = Array.isArray(obj['offers']) ? obj['offers'][0] : obj['offers'];
-      if (offers && typeof offers === 'object') {
-        const off = offers as Record<string, unknown>;
-        if (off['price']) price = off['price'] as string | number;
-        if (off['priceCurrency']) priceCurrency = String(off['priceCurrency']);
+      const offersList = Array.isArray(obj['offers']) ? obj['offers'] : [obj['offers']];
+      for (const offerEntry of offersList) {
+        if (offerEntry && typeof offerEntry === 'object') {
+          const off = offerEntry as Record<string, unknown>;
+          if (off['price'] !== undefined && off['price'] !== null && String(off['price']).trim() !== '') {
+            price = off['price'] as string | number;
+            if (off['priceCurrency']) priceCurrency = String(off['priceCurrency']);
+            break;
+          }
+        }
       }
-    } else if (obj['price']) {
+    } else if (obj['price'] !== undefined && obj['price'] !== null && String(obj['price']).trim() !== '') {
       price = obj['price'] as string | number;
       if (obj['priceCurrency']) priceCurrency = String(obj['priceCurrency']);
     }
 
-    // Extract rating
+    // Extract rating (preserving numeric 0)
     let ratingValue: string | number | undefined;
     if (obj['aggregateRating'] && typeof obj['aggregateRating'] === 'object') {
       const agg = obj['aggregateRating'] as Record<string, unknown>;
-      if (agg['ratingValue']) ratingValue = agg['ratingValue'] as string | number;
+      if (agg['ratingValue'] !== undefined && agg['ratingValue'] !== null && String(agg['ratingValue']).trim() !== '') {
+        ratingValue = agg['ratingValue'] as string | number;
+      }
     }
 
     // Extract sameAs
@@ -148,6 +155,13 @@ function flattenJsonLd(item: unknown, out: JsonLdNode[]): void {
       sameAs: sameAsArr,
       rawObject: obj,
     });
+
+    // Traverse nested schema.org entity references (e.g. brand, manufacturer, publisher, author)
+    for (const nestedKey of ['brand', 'manufacturer', 'publisher', 'author', 'mainEntity']) {
+      if (obj[nestedKey] && typeof obj[nestedKey] === 'object') {
+        flattenJsonLd(obj[nestedKey], out, depth + 1);
+      }
+    }
   }
 }
 
@@ -178,15 +192,15 @@ export function auditJsonLd(rawHtml: string): JsonLdAuditResult {
     };
   }
 
-  // Detect duplicate / conflicting core types
-  const typeOccurrences: Record<string, number> = {};
+  // Detect duplicate / conflicting core types (using Map to prevent Object.prototype key collisions like "constructor")
+  const typeOccurrences = new Map<string, number>();
   const duplicateTypes: string[] = [];
   const wikidataUrls: string[] = [];
   let foundDateModified: string | undefined;
 
   for (const node of nodes) {
     const key = node.type.toLowerCase();
-    typeOccurrences[key] = (typeOccurrences[key] || 0) + 1;
+    typeOccurrences.set(key, (typeOccurrences.get(key) ?? 0) + 1);
 
     // Check sameAs for Wikidata
     if (node.sameAs) {
@@ -203,7 +217,7 @@ export function auditJsonLd(rawHtml: string): JsonLdAuditResult {
   }
 
   // Conflict if multiple distinct Products or Organizations exist uncoordinated
-  for (const [t, cnt] of Object.entries(typeOccurrences)) {
+  for (const [t, cnt] of typeOccurrences.entries()) {
     if (cnt > 1 && (t.includes('product') || t.includes('organization'))) {
       duplicateTypes.push(t);
     }

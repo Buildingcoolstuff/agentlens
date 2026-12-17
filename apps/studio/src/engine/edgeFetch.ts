@@ -1,4 +1,8 @@
 import {
+  readResponseTextWithLimit,
+  safeFetchWithGuards,
+} from '@agentlens/core';
+import {
   isSafePublicHostname,
   normalizeStudioUrl,
   runStudioAudit,
@@ -6,6 +10,8 @@ import {
 } from './studioAudit.js';
 
 const USER_AGENT = 'Mozilla/5.0 (compatible; AgentLens-StudioBot/1.0; +https://agentlens.dev)';
+const MAX_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_ROBOTS_BYTES = 256 * 1024;
 
 export type EdgeFetchResult =
   | { ok: true; payload: StudioAuditPayload }
@@ -44,22 +50,32 @@ export async function fetchAndAuditPublicUrl(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const [htmlRes, robotsRes] = await Promise.all([
-      fetch(targetUrl, {
+    const [{ response: htmlRes, finalUrl }, robotsOutcome] = await Promise.all([
+      safeFetchWithGuards(targetUrl, {
         headers: {
           'User-Agent': USER_AGENT,
           Accept: 'text/html,application/xhtml+xml',
         },
-        redirect: 'follow',
+        maxRedirects: 3,
+        timeoutMs,
+        allowPrivate: false,
         signal: controller.signal,
       }),
-      fetch(`${parsedTarget.origin}/robots.txt`, {
+      safeFetchWithGuards(`${parsedTarget.origin}/robots.txt`, {
         headers: { 'User-Agent': USER_AGENT },
+        maxRedirects: 2,
+        timeoutMs,
+        allowPrivate: false,
         signal: controller.signal,
       }).catch(() => null),
     ]);
 
     if (!htmlRes.ok) {
+      try {
+        await htmlRes.body?.cancel();
+      } catch {
+        // ignore cancel failure
+      }
       return {
         ok: false,
         status: 502,
@@ -67,11 +83,18 @@ export async function fetchAndAuditPublicUrl(
       };
     }
 
-    const rawHtml = await htmlRes.text();
-    const robotsTxt = robotsRes && robotsRes.ok ? await robotsRes.text() : null;
+    const rawHtml = await readResponseTextWithLimit(htmlRes, MAX_HTML_BYTES);
+    let robotsTxt: string | null = null;
+    if (robotsOutcome?.response.ok) {
+      try {
+        robotsTxt = await readResponseTextWithLimit(robotsOutcome.response, MAX_ROBOTS_BYTES);
+      } catch {
+        robotsTxt = null;
+      }
+    }
 
     const payload = runStudioAudit({
-      targetUrl,
+      targetUrl: finalUrl,
       rawHtml,
       hydratedHtml: rawHtml,
       robotsTxt,
@@ -89,7 +112,7 @@ export async function fetchAndAuditPublicUrl(
 
     return {
       ok: false,
-      status: 502,
+      status: message.includes('cannot be fetched') ? 400 : 502,
       error: `Could not fetch target URL: ${message}`,
     };
   } finally {

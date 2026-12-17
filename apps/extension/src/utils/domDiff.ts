@@ -6,6 +6,8 @@
  * (id="S:..." / id="B:...") as well as missing prices, headings, and JSON-LD nodes.
  */
 
+import { escapeScriptJson } from '@agentlens/core';
+
 export type DiffHighlightKind = 'suspense' | 'price' | 'heading' | 'jsonld';
 
 export interface DiffCodeLine {
@@ -58,21 +60,33 @@ function formatReadableHtmlLines(html: string, maxLines = 180): string[] {
     return rawLines;
   }
 
-  // Keep important structural lines when truncating very large pages
-  const kept: string[] = [];
-  for (const line of rawLines) {
+  // Pass 1: preserve priority lines across the entire document regardless of depth
+  const selectedIndices = new Set<number>();
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const line = rawLines[i]!;
+    SUSPENSE_ID_REGEX.lastIndex = 0;
+    PRICE_REGEX.lastIndex = 0;
     const isPriority =
       SUSPENSE_ID_REGEX.test(line) ||
       PRICE_REGEX.test(line) ||
       /<(h[1-3]|script[^>]*ld\+json|title|meta)/i.test(line);
     SUSPENSE_ID_REGEX.lastIndex = 0;
     PRICE_REGEX.lastIndex = 0;
-    if (isPriority || kept.length < maxLines) {
-      kept.push(line);
+
+    if (isPriority) {
+      selectedIndices.add(i);
+      if (selectedIndices.size >= maxLines) break;
     }
-    if (kept.length >= maxLines) break;
   }
-  return kept;
+
+  // Pass 2: fill remaining budget with top-of-document context in original order
+  for (let i = 0; i < rawLines.length && selectedIndices.size < maxLines; i += 1) {
+    selectedIndices.add(i);
+  }
+
+  return Array.from(selectedIndices)
+    .sort((a, b) => a - b)
+    .map((idx) => rawLines[idx]!);
 }
 
 function annotateLines(
@@ -153,7 +167,7 @@ export function extractDomDiffAnalysis(rawHtml: string, hydratedHtml: string): D
     hydratedFormatted,
     missingPriceSet,
     missingHeadingSet,
-    missingJsonLdCount > 0 || rawJsonLdBlocks.length === 0 && hydratedJsonLdBlocks.length > 0
+    missingJsonLdCount > 0 || (rawJsonLdBlocks.length === 0 && hydratedJsonLdBlocks.length > 0)
   );
 
   return {
@@ -182,28 +196,36 @@ export function generateNextJsPatch(analysis: DomDiffSummary, targetUrl: string)
     }
   })();
 
+  const safeTrapIds = analysis.suspenseIds
+    .slice(0, 4)
+    .map((id) => id.replace(/[\r\n]+/g, ' ').replace(/\*\//g, '* /'));
+
   const trapComment =
-    analysis.suspenseIds.length > 0
-      ? `// Fixes ${analysis.suspenseIds.length} Next.js streaming Suspense boundary trap(s): ${analysis.suspenseIds.slice(0, 4).join(', ')}\n`
+    safeTrapIds.length > 0
+      ? `// Fixes ${analysis.suspenseIds.length} Next.js streaming Suspense boundary trap(s): ${safeTrapIds.join(', ')}\n`
       : '';
+
+  const serializedJsonLd = escapeScriptJson(
+    JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: sampleHeading,
+      url: targetUrl || origin,
+      offers: {
+        '@type': 'Offer',
+        price: samplePrice.replace(/[^\d.]/g, '') || '99.00',
+        priceCurrency: 'USD',
+        availability: 'https://schema.org/InStock',
+      },
+    })
+  );
 
   const jsonLdScript =
     analysis.missingJsonLdCount > 0 || analysis.rawJsonLdCount === 0
       ? `      <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            '@context': 'https://schema.org',
-            '@type': 'Product',
-            name: ${JSON.stringify(sampleHeading)},
-            url: ${JSON.stringify(targetUrl || origin)},
-            offers: {
-              '@type': 'Offer',
-              price: ${JSON.stringify(samplePrice.replace(/[^\d.]/g, '') || '99.00')},
-              priceCurrency: 'USD',
-              availability: 'https://schema.org/InStock',
-            },
-          }),
+          __html: ${JSON.stringify(serializedJsonLd)},
         }}
       />\n`
       : '';
@@ -212,8 +234,8 @@ export function generateNextJsPatch(analysis: DomDiffSummary, targetUrl: string)
 export async function AgentSsrFacts() {
   return (
     <section data-agent-section="verified-ssr-facts">
-${jsonLdScript}      <h1>${sampleHeading}</h1>
-      <p data-agent-fact="price">Official Price: ${samplePrice}</p>
+${jsonLdScript}      <h1>{${JSON.stringify(sampleHeading)}}</h1>
+      <p data-agent-fact="price">Official Price: {${JSON.stringify(samplePrice)}}</p>
     </section>
   );
 }

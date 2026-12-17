@@ -90,7 +90,7 @@ function runOncePerConfigMtime(options: AgentLensNextOptions): AgentLensBuildRes
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const configPath = path.resolve(cwd, options.configPath ?? 'facts.config.json');
   const mtimeMs = fs.existsSync(configPath) ? fs.statSync(configPath).mtimeMs : -1;
-  const cacheKey = `${cwd}::${configPath}::${options.emitLlmsTxt ?? true}::${options.emitBrandFacts ?? true}::${options.failOnExpiredConstraints ?? true}::${options.strictPronounChecks ?? true}::${options.referenceDate?.getTime() ?? 'now'}`;
+  const cacheKey = `${cwd}::${configPath}::${options.publicDir ?? 'public'}::${options.outDir ?? ''}::${options.emitLlmsTxt ?? true}::${options.emitBrandFacts ?? true}::${options.emitComponents ?? false}::${options.failOnExpiredConstraints ?? true}::${options.failOnMissingConfig ?? false}::${options.strictPronounChecks ?? true}::${options.referenceDate?.getTime() ?? 'now'}`;
 
   if (buildStampCache.get(cacheKey) === mtimeMs && mtimeMs !== -1) {
     return {
@@ -174,10 +174,11 @@ function splitMixedConfig(input: Record<string, unknown>): {
 
 function enhanceNextConfig(
   baseConfig: NextConfig,
-  options: AgentLensNextOptions
+  options: AgentLensNextOptions,
+  phase: string | undefined = process.env.NEXT_PHASE
 ): NextConfig {
   const shouldRunOnLoad = options.validateOnLoad !== false;
-  const isDevPhase = process.env.NEXT_PHASE === 'phase-development-server';
+  const isDevPhase = phase === 'phase-development-server';
 
   if (shouldRunOnLoad && (!isDevPhase || options.runInDev !== false)) {
     runOncePerConfigMtime(options);
@@ -210,7 +211,7 @@ export interface AgentLensWrappedExport {
   (
     nextConfigOrPhase?: NextConfig | NextConfigFactory | string,
     context?: { defaultConfig?: NextConfig }
-  ): NextConfig | Promise<NextConfig>;
+  ): NextConfig | NextConfigFactory | Promise<NextConfig>;
 }
 
 /**
@@ -242,7 +243,7 @@ export function withAgentLens(
       const factory = firstArg as NextConfigFactory;
       return async (phase: string, ctx: { defaultConfig?: NextConfig }) => {
         const resolved = await factory(phase, ctx);
-        return enhanceNextConfig(resolved, secondArg);
+        return enhanceNextConfig(resolved, secondArg, phase);
       };
     }
     const { nextConfig } = splitMixedConfig((firstArg ?? {}) as Record<string, unknown>);
@@ -254,20 +255,20 @@ export function withAgentLens(
     const factory = firstArg as NextConfigFactory;
     return async (phase: string, ctx: { defaultConfig?: NextConfig }) => {
       const resolved = await factory(phase, ctx);
-      return enhanceNextConfig(resolved, {});
+      return enhanceNextConfig(resolved, {}, phase);
     };
   }
 
   const rawObj = (firstArg ?? {}) as Record<string, unknown>;
 
   // Form C: Only AgentLens options provided -> supports BOTH `export default withAgentLens(opts)`
-  // (where Next.js invokes it as fn(phase, { defaultConfig })) AND curried `withAgentLens(opts)(nextConfig)`
+  // (where Next.js invokes it as fn(phase, { defaultConfig })) AND curried `withAgentLens(opts)(nextConfig | factory)`
   if (isAgentLensOptionsOnly(rawObj) || Object.keys(rawObj).length === 0) {
     const agentLensOpts = rawObj as AgentLensNextOptions;
     return function agentLensNextWrapper(
       nextConfigOrPhase?: NextConfig | NextConfigFactory | string,
       ctx?: { defaultConfig?: NextConfig }
-    ): NextConfig | Promise<NextConfig> {
+    ): NextConfig | NextConfigFactory | Promise<NextConfig> {
       if (typeof nextConfigOrPhase === 'string') {
         const defaultConfig = ctx?.defaultConfig ?? {};
         const isDev = nextConfigOrPhase === 'phase-development-server';
@@ -275,21 +276,19 @@ export function withAgentLens(
           ...agentLensOpts,
           validateOnLoad: isDev && agentLensOpts.runInDev === false ? false : agentLensOpts.validateOnLoad,
         };
-        return enhanceNextConfig(defaultConfig, effectiveOpts);
+        return enhanceNextConfig(defaultConfig, effectiveOpts, nextConfigOrPhase);
       }
       if (typeof nextConfigOrPhase === 'function') {
-        const res = nextConfigOrPhase('phase-production-build', ctx ?? {});
-        if (
-          typeof res === 'object' &&
-          res !== null &&
-          'then' in res &&
-          typeof (res as PromiseLike<NextConfig>).then === 'function'
-        ) {
-          return Promise.resolve(res).then((resolved) =>
-            enhanceNextConfig(resolved, agentLensOpts)
-          );
-        }
-        return enhanceNextConfig(res as NextConfig, agentLensOpts);
+        const factory = nextConfigOrPhase as NextConfigFactory;
+        return async (phase: string, callCtx: { defaultConfig?: NextConfig }) => {
+          const isDev = phase === 'phase-development-server';
+          const effectiveOpts: AgentLensNextOptions = {
+            ...agentLensOpts,
+            validateOnLoad: isDev && agentLensOpts.runInDev === false ? false : agentLensOpts.validateOnLoad,
+          };
+          const resolved = await factory(phase, callCtx ?? {});
+          return enhanceNextConfig(resolved, effectiveOpts, phase);
+        };
       }
       return enhanceNextConfig((nextConfigOrPhase ?? {}) as NextConfig, agentLensOpts);
     };

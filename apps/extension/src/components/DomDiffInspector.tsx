@@ -92,6 +92,7 @@ export const DomDiffInspector: React.FC<DomDiffInspectorProps> = ({
   const [highlightsOnly, setHighlightsOnly] = useState(false);
   const [showPatch, setShowPatch] = useState(false);
   const [copiedPatch, setCopiedPatch] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   const analysis = useMemo(
     () => extractDomDiffAnalysis(rawHtml, hydratedHtml),
@@ -109,15 +110,25 @@ export const DomDiffInspector: React.FC<DomDiffInspectorProps> = ({
     analysis.missingJsonLdCount;
 
   const handleExportPatchClick = async () => {
-    setShowPatch((prev) => !prev);
+    const nextOpen = !showPatch;
+    setShowPatch(nextOpen);
+    if (!nextOpen) {
+      setCopiedPatch(false);
+      setCopyError(false);
+      return;
+    }
+
     try {
       if (navigator?.clipboard?.writeText) {
         await navigator.clipboard.writeText(patchCode);
+        setCopyError(false);
         setCopiedPatch(true);
         setTimeout(() => setCopiedPatch(false), 2000);
       }
     } catch {
-      // ignore clipboard restrictions in headless contexts
+      setCopiedPatch(false);
+      setCopyError(true);
+      setTimeout(() => setCopyError(false), 2200);
     }
   };
 
@@ -177,7 +188,13 @@ export const DomDiffInspector: React.FC<DomDiffInspectorProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
           >
             {copiedPatch ? <Check className="w-3.5 h-3.5" /> : <Code2 className="w-3.5 h-3.5" />}
-            <span>{copiedPatch ? 'Copied & Exported Patch' : 'Export Patch'}</span>
+            <span>
+              {copiedPatch
+                ? 'Copied & Exported Patch'
+                : copyError
+                  ? 'Clipboard blocked'
+                  : 'Export Patch'}
+            </span>
           </button>
         </div>
       </div>

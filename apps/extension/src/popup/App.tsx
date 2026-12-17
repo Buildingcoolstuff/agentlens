@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { RefreshCw, ExternalLink, ShieldCheck, DownloadCloud, Columns2, LayoutDashboard } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { RefreshCw, ExternalLink, ShieldCheck, DownloadCloud, Columns2, LayoutDashboard, AlertTriangle } from 'lucide-react';
 import { auditAndScore } from '@agentlens/core';
 import type { AgentLensReport } from '@agentlens/schema';
 import { DualScoreHeader } from '../components/DualScoreHeader.js';
@@ -20,6 +20,7 @@ interface AppProps {
 export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [rawFetchWarning, setRawFetchWarning] = useState<string | null>(null);
   const [report, setReport] = useState<AgentLensReport | null>(null);
   const [rawHtml, setRawHtml] = useState<string>('');
   const [hydratedHtml, setHydratedHtml] = useState<string>('');
@@ -37,19 +38,24 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
     url: string;
   } | null>(null);
 
+  const auditSeqRef = useRef(0);
+
   const runAudit = async () => {
+    const seq = ++auditSeqRef.current;
     setLoading(true);
     setError(null);
+    setRawFetchWarning(null);
 
     try {
       // 1. Resolve active or DevTools-inspected tab
       const tab = await getTargetTab();
+      if (seq !== auditSeqRef.current) return;
       if (!tab?.id || !tab.url) {
         throw new Error('Unable to access current browser tab.');
       }
 
       if (isRestrictedBrowserUrl(tab.url)) {
-        throw new Error('AgentLens cannot audit internal browser pages.');
+        throw new Error('AgentLens cannot audit internal or restricted browser pages.');
       }
 
       setCurrentUrl(tab.url);
@@ -60,6 +66,7 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
         const domRes = await sendMessageWithAutoInject<{ html?: string }>(tab.id, {
           type: 'GET_DOM',
         });
+        if (seq !== auditSeqRef.current) return;
         if (domRes?.html) {
           capturedHydratedHtml = domRes.html;
         }
@@ -72,8 +79,25 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
         type: 'FETCH_RAW_HTML',
         url: tab.url,
       });
+      if (seq !== auditSeqRef.current) return;
 
-      const fetchedRawHtml = rawRes?.success ? rawRes.html : capturedHydratedHtml;
+      let fetchedRawHtml = '';
+      if (rawRes?.success && typeof rawRes.html === 'string') {
+        fetchedRawHtml = rawRes.html;
+      } else {
+        if (!capturedHydratedHtml) {
+          throw new Error(
+            rawRes?.error
+              ? `Failed to fetch raw server HTML: ${String(rawRes.error)}`
+              : 'Unable to fetch raw server HTML or inspect live DOM.'
+          );
+        }
+        fetchedRawHtml = capturedHydratedHtml;
+        setRawFetchWarning(
+          `Raw unrendered HTML fetch failed (${rawRes?.error ? String(rawRes.error) : 'request blocked'}). Comparison fell back to live hydrated DOM, so Blindness Gap may be understated.`
+        );
+      }
+
       const effectiveHydratedHtml = capturedHydratedHtml || fetchedRawHtml;
       setRawHtml(fetchedRawHtml);
       setHydratedHtml(effectiveHydratedHtml);
@@ -83,6 +107,7 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
         type: 'FETCH_ROBOTS',
         url: `${urlObj.origin}/robots.txt`,
       });
+      if (seq !== auditSeqRef.current) return;
 
       const robotsTxt = robotsRes?.success ? robotsRes.robotsTxt : null;
 
@@ -106,6 +131,7 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
           platform: string;
           url: string;
         }>(tab.id, { type: 'SCRAPE_PAGE_FACTS' });
+        if (seq !== auditSeqRef.current) return;
         if (scraped) {
           setScrapedData(scraped);
         }
@@ -120,19 +146,40 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
         });
       }
     } catch (err: unknown) {
+      if (seq !== auditSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
     } finally {
-      setLoading(false);
+      if (seq === auditSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     void runAudit();
-  }, []);
+
+    const onNavigated = isDevToolsPanel ? () => void runAudit() : null;
+    if (onNavigated && typeof chrome !== 'undefined' && chrome.devtools?.network?.onNavigated) {
+      chrome.devtools.network.onNavigated.addListener(onNavigated);
+    }
+
+    return () => {
+      auditSeqRef.current += 1;
+      if (onNavigated && typeof chrome !== 'undefined' && chrome.devtools?.network?.onNavigated) {
+        chrome.devtools.network.onNavigated.removeListener(onNavigated);
+      }
+    };
+  }, [isDevToolsPanel]);
 
   return (
-    <div className="p-3.5 pb-6 text-slate-100 min-h-screen">
+    <div
+      className={
+        isDevToolsPanel
+          ? 'p-3.5 pb-6 text-slate-100 h-full overflow-y-auto'
+          : 'p-3.5 pb-6 text-slate-100 min-h-screen'
+      }
+    >
       {/* Top Navbar */}
       <header className="flex items-center justify-between pb-3 border-b border-slate-800 mb-3">
         <div className="flex items-center gap-2">
@@ -177,11 +224,19 @@ export const App: React.FC<AppProps> = ({ isDevToolsPanel = false }) => {
           <a
             href={currentUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="text-slate-500 hover:text-slate-300 ml-2"
           >
             <ExternalLink className="w-3 h-3" />
           </a>
+        </div>
+      )}
+
+      {/* Raw Fetch Fallback Warning */}
+      {rawFetchWarning && !loading && !error && (
+        <div className="mb-3 p-2.5 rounded-lg bg-amber-950/50 border border-amber-600/40 text-amber-200 text-[11px] flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>{rawFetchWarning}</span>
         </div>
       )}
 

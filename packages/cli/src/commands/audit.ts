@@ -2,7 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pc from 'picocolors';
-import { auditAndScore } from '@agentlens/core';
+import {
+  auditAndScore,
+  isSafePublicHostname,
+  readResponseTextWithLimit,
+  safeFetchWithGuards,
+  validatePublicHttpUrl,
+} from '@agentlens/core';
 import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 import { generateBatchSarifReport, generateSarifReport } from '../sarif.js';
 import { generateSvgBadge } from '../badge.js';
@@ -89,9 +95,7 @@ function resolveOutputDir(rawOutputDir?: string): string {
   if (!rawOutputDir || rawOutputDir.trim().length === 0) {
     return process.cwd();
   }
-  const resolved = path.resolve(process.cwd(), rawOutputDir.trim());
-  fs.mkdirSync(resolved, { recursive: true });
-  return resolved;
+  return path.resolve(process.cwd(), rawOutputDir.trim());
 }
 
 function resolveExportFilePath(
@@ -101,7 +105,8 @@ function resolveExportFilePath(
   defaultFileName: string
 ): string | null {
   if (typeof flagValue === 'string' && flagValue.trim().length > 0) {
-    return path.resolve(process.cwd(), flagValue.trim());
+    const trimmed = flagValue.trim();
+    return path.isAbsolute(trimmed) ? trimmed : path.resolve(outputDir, trimmed);
   }
   if (flagValue === true || enabledViaFormat) {
     return path.join(outputDir, defaultFileName);
@@ -109,11 +114,51 @@ function resolveExportFilePath(
   return null;
 }
 
-function parsePositiveInt(value: string | number | undefined, fallback: number, min = 1, max = 500): number {
+function parsePositiveInt(
+  value: string | number | undefined,
+  fallback: number,
+  min = 1,
+  max = 500,
+  label = 'option'
+): number {
   if (value === undefined) return fallback;
-  const parsed = typeof value === 'number' ? value : parseInt(value, 10);
-  if (Number.isNaN(parsed)) return fallback;
-  return Math.max(min, Math.min(max, Math.floor(parsed)));
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || !Number.isInteger(value)) {
+      throw new Error(`Invalid integer value for ${label}: ${value}`);
+    }
+    return Math.max(min, Math.min(max, value));
+  }
+  const trimmed = value.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`Invalid integer value for ${label}: "${value}"`);
+  }
+  const parsed = Number(trimmed);
+  return Math.max(min, Math.min(max, parsed));
+}
+
+function parseStrictNumberOption(
+  value: string | number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+  label: string
+): number {
+  if (value === undefined) return fallback;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < min || value > max) {
+      throw new Error(`Invalid value for ${label}: expected a number between ${min} and ${max}.`);
+    }
+    return value;
+  }
+  const trimmed = value.trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+    throw new Error(`Invalid value for ${label}: "${value}". Expected a number between ${min} and ${max}.`);
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+    throw new Error(`Invalid value for ${label}: expected a number between ${min} and ${max}.`);
+  }
+  return parsed;
 }
 
 function loadNcsConfig(localFilePath?: string): FactsConfig['ncs'] | undefined {
@@ -194,14 +239,15 @@ async function runSitemapBatchAudit(
   threshold: number
 ): Promise<AuditCommandResult> {
   const startedAt = Date.now();
-  const limit = parsePositiveInt(options.limit, 50, 1, 500);
-  const concurrency = parsePositiveInt(options.concurrency, 5, 1, 20);
-  const delayMs = parsePositiveInt(options.delay, 100, 0, 10000);
-  const formats = parseExportFormats(options.format);
-  const outputDir = resolveOutputDir(options.output);
+  let limit = 50;
+  let concurrency = 5;
+  let delayMs = 100;
+  let sitemapSource = '';
 
-  let sitemapSource: string;
   try {
+    limit = parsePositiveInt(options.limit, 50, 1, 500, '--limit');
+    concurrency = parsePositiveInt(options.concurrency, 5, 1, 20, '--concurrency');
+    delayMs = parsePositiveInt(options.delay, 100, 0, 10000, '--delay');
     sitemapSource = resolveSitemapSourceInput(options.sitemap, positionalUrl);
   } catch (err) {
     console.error(pc.red(`✖ ${err instanceof Error ? err.message : String(err)}`));
@@ -210,6 +256,9 @@ async function runSitemapBatchAudit(
     }
     throw err;
   }
+
+  const formats = parseExportFormats(options.format);
+  const outputDir = resolveOutputDir(options.output);
 
   console.log(pc.bold(pc.cyan(`\n🗺️  AgentLens — Batch Sitemap Domain Audit: ${pc.underline(sitemapSource)}`)));
   console.log(pc.gray(`  Limit: ${limit} URLs • Concurrency: ${concurrency} workers • Delay: ${delayMs}ms • Threshold: ${threshold}/100\n`));
@@ -338,6 +387,11 @@ async function runSitemapBatchAudit(
   if (batchReport.auditedCount === 0) {
     failureReasons.push('Zero sitemap pages completed auditing successfully.');
   }
+  if (batchReport.fetchErrorCount > 0) {
+    failureReasons.push(
+      `${batchReport.fetchErrorCount} sitemap page(s) failed to fetch cleanly during crawl.`
+    );
+  }
   if (batchReport.medianSFetch < threshold) {
     failureReasons.push(
       `Domain Median S_fetch (${batchReport.medianSFetch}) is below required threshold (${threshold}).`
@@ -406,8 +460,24 @@ export async function auditCommand(
   urlOrPath: string | undefined,
   options: AuditCommandOptions
 ): Promise<AuditCommandResult> {
-  const parsedThreshold = options.threshold !== undefined ? parseInt(options.threshold, 10) : 80;
-  const threshold = Number.isNaN(parsedThreshold) ? 80 : parsedThreshold;
+  let threshold = 80;
+  let maxGapIncrease = 10;
+  try {
+    threshold = parseStrictNumberOption(options.threshold, 80, 0, 100, '--threshold');
+    maxGapIncrease = parseStrictNumberOption(
+      options.maxGapIncrease,
+      10,
+      0,
+      100,
+      '--max-gap-increase'
+    );
+  } catch (err) {
+    console.error(pc.red(`✖ ${err instanceof Error ? err.message : String(err)}`));
+    if (options.exitOnFail !== false) {
+      process.exit(1);
+    }
+    throw err;
+  }
 
   if (options.sitemap) {
     return runSitemapBatchAudit(urlOrPath, options, threshold);
@@ -422,12 +492,8 @@ export async function auditCommand(
     throw new Error(errMsg);
   }
 
-  const parsedMaxGap =
-    options.maxGapIncrease !== undefined ? Number(options.maxGapIncrease) : 10;
-  const maxGapIncrease = Number.isNaN(parsedMaxGap) ? 10 : parsedMaxGap;
   const formats = parseExportFormats(options.format);
   const outputDir = resolveOutputDir(options.output);
-  const fetchFn = options.fetchFn ?? globalThis.fetch;
 
   console.log(pc.bold(pc.cyan(`\n🔍 AgentLens — Auditing Target: ${pc.underline(urlOrPath)}\n`)));
 
@@ -459,12 +525,38 @@ export async function auditCommand(
       }
     } catch (err) {
       console.error(pc.red(`✖ Failed to read local file: ${String(err)}`));
-      process.exit(1);
+      if (options.exitOnFail !== false) {
+        process.exit(1);
+      }
+      throw err instanceof Error ? err : new Error(String(err));
     }
   } else {
-    // Remote HTTP / HTTPS URL
+    // Remote HTTP / HTTPS URL with redirect/SSRF/size guards
+    let parsedTarget: URL;
     try {
-      const res = await fetchFn(urlOrPath, {
+      parsedTarget = validatePublicHttpUrl(urlOrPath, {
+        allowPrivate: true,
+        allowAnyPort: true,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(pc.red(`✖ Invalid target URL: ${msg}`));
+      if (options.exitOnFail !== false) {
+        process.exit(1);
+      }
+      throw err instanceof Error ? err : new Error(msg);
+    }
+
+    const allowPrivateTarget = !isSafePublicHostname(parsedTarget.hostname);
+    const allowCustomPort = allowPrivateTarget || Boolean(parsedTarget.port);
+
+    try {
+      const { response: res, finalUrl } = await safeFetchWithGuards(parsedTarget.toString(), {
+        fetchFn: options.fetchFn,
+        timeoutMs: 20_000,
+        maxRedirects: 5,
+        allowPrivate: allowPrivateTarget,
+        allowAnyPort: allowCustomPort,
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; AgentLens-AuditBot/1.0; +https://agentlens.dev)',
           'Cache-Control': 'no-cache, no-store',
@@ -472,24 +564,38 @@ export async function auditCommand(
       });
 
       if (!res.ok) {
-        console.error(pc.red(`✖ Failed to fetch URL: HTTP ${res.status} ${res.statusText}`));
-        process.exit(1);
+        const msg = `Failed to fetch URL: HTTP ${res.status} ${res.statusText}`;
+        console.error(pc.red(`✖ ${msg}`));
+        if (options.exitOnFail !== false) {
+          process.exit(1);
+        }
+        throw new Error(msg);
       }
 
-      rawHtml = await res.text();
+      targetUrl = finalUrl;
+      rawHtml = await readResponseTextWithLimit(res, 10 * 1024 * 1024);
     } catch (err) {
       console.error(pc.red(`✖ Network fetch error: ${String(err)}`));
-      process.exit(1);
+      if (options.exitOnFail !== false) {
+        process.exit(1);
+      }
+      throw err instanceof Error ? err : new Error(String(err));
     }
 
     // Fetch robots.txt
     try {
-      const urlObj = new URL(urlOrPath);
-      const robotsRes = await fetchFn(`${urlObj.origin}/robots.txt`, {
+      const urlObj = new URL(targetUrl);
+      const robotsPrivate = !isSafePublicHostname(urlObj.hostname);
+      const { response: robotsRes } = await safeFetchWithGuards(`${urlObj.origin}/robots.txt`, {
+        fetchFn: options.fetchFn,
+        timeoutMs: 5_000,
+        maxRedirects: 3,
+        allowPrivate: robotsPrivate,
+        allowAnyPort: robotsPrivate || Boolean(urlObj.port),
         headers: { 'User-Agent': 'AgentLens-AuditBot/1.0' },
       });
       if (robotsRes.ok) {
-        robotsTxt = await robotsRes.text();
+        robotsTxt = await readResponseTextWithLimit(robotsRes, 512 * 1024);
       }
     } catch {
       // robots.txt fetch optional

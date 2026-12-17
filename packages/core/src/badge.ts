@@ -8,6 +8,8 @@
  *  - Red    (#ef4444): S_fetch < 60
  */
 
+import { isValidHexColor, stripXmlControlChars } from './security.js';
+
 export type BadgeStyle = 'flat' | 'flat-square' | 'for-the-badge';
 
 export interface SvgBadgeOptions {
@@ -29,7 +31,7 @@ export interface ShieldsEndpointPayload {
 }
 
 function escapeXmlText(input: string): string {
-  return input
+  return stripXmlControlChars(input)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -38,12 +40,14 @@ function escapeXmlText(input: string): string {
 }
 
 export function getBadgeHexColor(score: number): string {
+  if (!Number.isFinite(score)) return '#64748b';
   if (score < 60) return '#ef4444'; // red
   if (score < 80) return '#f59e0b'; // amber/yellow
   return '#10b981'; // bright green
 }
 
 export function getShieldsNamedColor(score: number): ShieldsEndpointPayload['color'] {
+  if (!Number.isFinite(score)) return 'lightgrey';
   if (score < 60) return 'red';
   if (score < 80) return 'yellow';
   return 'brightgreen';
@@ -59,17 +63,25 @@ function estimateTextWidth(text: string, uppercaseWide = false): number {
  * Calling `generateSvgBadge(score)` keeps backward compatibility with CLI & Studio.
  */
 export function generateSvgBadge(score: number, options: SvgBadgeOptions = {}): string {
-  const clamped = Math.max(0, Math.min(100, Math.round(score)));
   const style: BadgeStyle = options.style ?? 'flat';
-  const rawLabel = options.label ?? 'Agent Readiness';
-  const rawValue = options.valueText ?? `${clamped}/100`;
+  const rawLabel = stripXmlControlChars(options.label ?? 'Agent Readiness') || 'Agent Readiness';
+
+  if (!Number.isFinite(score) && options.valueText === undefined) {
+    return generateUnavailableBadge(rawLabel, 'unavailable', style);
+  }
+
+  const clamped = Number.isFinite(score) ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+  const rawValue = stripXmlControlChars(options.valueText ?? `${clamped}/100`);
 
   const displayLabel = style === 'for-the-badge' ? rawLabel.toUpperCase() : rawLabel;
   const displayValue = style === 'for-the-badge' ? rawValue.toUpperCase() : rawValue;
 
   const safeLabel = escapeXmlText(displayLabel);
   const safeValue = escapeXmlText(displayValue);
-  const color = options.color ?? getBadgeHexColor(clamped);
+  const color =
+    options.color && isValidHexColor(options.color)
+      ? options.color.trim()
+      : getBadgeHexColor(clamped);
 
   if (style === 'for-the-badge') {
     const labelWidth = estimateTextWidth(displayLabel, true) + 12;
@@ -150,10 +162,19 @@ export function buildShieldsEndpointJson(
   score: number,
   label = 'GEO Readiness'
 ): ShieldsEndpointPayload {
+  const safeLabel = stripXmlControlChars(label) || 'GEO Readiness';
+  if (!Number.isFinite(score)) {
+    return {
+      schemaVersion: 1,
+      label: safeLabel,
+      message: 'unavailable',
+      color: 'lightgrey',
+    };
+  }
   const clamped = Math.max(0, Math.min(100, Math.round(score)));
   return {
     schemaVersion: 1,
-    label,
+    label: safeLabel,
     message: `${clamped}/100`,
     color: getShieldsNamedColor(clamped),
   };

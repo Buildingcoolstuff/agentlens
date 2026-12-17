@@ -13,9 +13,20 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
-import { auditAndScore, diffDualDOM, verifyClaimAgainstNcs } from '@agentlens/core';
-import type { FactsConfig, NegativeConstraintSchemaV1Type } from '@agentlens/schema';
-import { FactsConfigSchema } from '@agentlens/schema';
+import {
+  auditAndScore,
+  auditNcsConstraints,
+  diffDualDOM,
+  generateFrameworkComponents,
+  generateJsonLdGraph,
+  generateLlmsTxt,
+  readResponseTextWithLimit,
+  safeFetchWithGuards,
+  verifyClaimAgainstNcs,
+} from '@agentlens/core';
+import { checkConfigPronouns } from '@agentlens/core/build';
+import type { FactsConfig } from '@agentlens/schema';
+import { FactsConfigSchema, NegativeConstraintSchemaV1 } from '@agentlens/schema';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -101,27 +112,48 @@ export function createMcpServer(): Server {
         const rawUrl = (args?.['url'] as string) || 'https://localhost:3000';
         let rawHtml = (args?.['rawHtml'] as string) || '';
         const hydratedHtml = (args?.['hydratedHtml'] as string) || rawHtml;
-        let robotsTxt = (args?.['robotsTxt'] as string) || null;
+        const callerRobotsTxt =
+          typeof args?.['robotsTxt'] === 'string' ? (args['robotsTxt'] as string) : null;
+        let robotsTxt = callerRobotsTxt;
 
         if (!rawHtml && args?.['url']) {
-          const res = await fetch(rawUrl, {
-            headers: { 'User-Agent': 'AgentLens-AuditBot/1.0', 'Cache-Control': 'no-cache' },
+          const { response, finalUrl } = await safeFetchWithGuards(rawUrl, {
+            timeoutMs: 10000,
+            maxRedirects: 3,
+            headers: {
+              'User-Agent': 'AgentLens-AuditBot/1.0',
+              'Cache-Control': 'no-cache',
+              Accept: 'text/html,application/xhtml+xml,*/*',
+            },
           });
-          rawHtml = await res.text();
 
-          try {
-            const u = new URL(rawUrl);
-            const rRes = await fetch(`${u.origin}/robots.txt`);
-            if (rRes.ok) robotsTxt = await rRes.text();
-          } catch {
-            // ignore
+          if (!response.ok) {
+            throw new Error(`Failed to fetch URL (${response.status} ${response.statusText}): ${finalUrl}`);
+          }
+
+          rawHtml = await readResponseTextWithLimit(response, 2 * 1024 * 1024);
+
+          if (robotsTxt === null) {
+            try {
+              const u = new URL(finalUrl);
+              const { response: rRes } = await safeFetchWithGuards(`${u.origin}/robots.txt`, {
+                timeoutMs: 5000,
+                maxRedirects: 2,
+                headers: { 'User-Agent': 'AgentLens-AuditBot/1.0' },
+              });
+              if (rRes.ok) {
+                robotsTxt = await readResponseTextWithLimit(rRes, 512 * 1024);
+              }
+            } catch {
+              // robots.txt optional
+            }
           }
         }
 
         const report = auditAndScore({
           targetUrl: rawUrl,
           rawHtml,
-          hydratedHtml,
+          hydratedHtml: hydratedHtml || rawHtml,
           robotsTxt,
         });
 
@@ -177,8 +209,13 @@ export function createMcpServer(): Server {
 
         const validConfig = FactsConfigSchema.parse(configObj);
         const { offerings, entity, ncs } = validConfig;
+        const timestamp = new Date().toISOString();
+        const ncsSummary = auditNcsConstraints(ncs);
+        const pronounViolations = checkConfigPronouns(validConfig);
+        const llmsTxt = generateLlmsTxt(validConfig, timestamp);
+        const jsonLd = generateJsonLdGraph(validConfig, timestamp);
+        const components = generateFrameworkComponents(validConfig, jsonLd, timestamp);
 
-        // Build llms.txt content
         const boundariesText = ncs.constraints
           .map((c) => `- **${c.capability.toUpperCase()}**: ${c.statement}`)
           .join('\n');
@@ -192,8 +229,13 @@ export function createMcpServer(): Server {
                   status: 'success',
                   entity: entity.name,
                   offeringsCount: offerings.length,
+                  ncsSummary,
+                  pronounViolations,
                   boundariesPreview: boundariesText,
-                  message: 'Successfully validated brand facts structure. Run `npx agentlens compile` to generate file artifacts.',
+                  llmsTxt,
+                  jsonLd,
+                  components,
+                  message: 'Compiled verified brand-facts, llms.txt, JSON-LD @graph, and framework components in-memory. Run `npx agentlens compile` to write to disk.',
                 },
                 null,
                 2
@@ -205,20 +247,21 @@ export function createMcpServer(): Server {
 
       if (name === 'verify_claim_against_ncs') {
         const claim = String(args?.['claim'] || '');
-        let ncs = args?.['ncs'] as NegativeConstraintSchemaV1Type | undefined;
+        let rawNcs = args?.['ncs'] as unknown;
 
-        if (!ncs) {
+        if (!rawNcs) {
           const cfgPath = path.join(process.cwd(), 'facts.config.json');
           if (fs.existsSync(cfgPath)) {
-            const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { ncs?: NegativeConstraintSchemaV1Type };
-            ncs = raw.ncs;
+            const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { ncs?: unknown };
+            rawNcs = raw.ncs;
           }
         }
 
-        if (!ncs) {
+        if (!rawNcs) {
           throw new Error('NCS schema was not provided in arguments and facts.config.json was not found.');
         }
 
+        const ncs = NegativeConstraintSchemaV1.parse(rawNcs);
         const verification = verifyClaimAgainstNcs(claim, ncs);
 
         return {

@@ -29,23 +29,30 @@ export const BadgeEmbedModal: React.FC<BadgeEmbedModalProps> = ({
     }
   })();
 
+  const safeLabel = label.trim() || 'GEO Readiness';
   const score = metric === 'sRender' ? audit.report.sRender : audit.report.sFetch;
-  const svgMarkup = generateSvgBadge(score, { label: label.trim() || 'GEO Readiness', style });
+  const svgMarkup = generateSvgBadge(score, { label: safeLabel, style });
   const svgDataUri = `data:image/svg+xml;utf8,${encodeURIComponent(svgMarkup)}`;
 
   const origin =
     typeof window !== 'undefined' ? window.location.origin : 'https://studio.agentlens.dev';
   const queryParams = new URLSearchParams({
     domain,
-    label: label.trim() || 'GEO Readiness',
+    label: safeLabel,
     style,
     metric,
   });
   const liveBadgeUrl = `${origin}/api/badge?${queryParams.toString()}`;
   const auditPermalink = `${origin}${audit.permalinkPath}`;
 
-  const markdownSnippet = `[![AgentLens ${label.trim() || 'GEO Readiness'}](${liveBadgeUrl})](${auditPermalink})`;
-  const htmlSnippet = `<a href="${auditPermalink}" target="_blank" rel="noopener noreferrer">\n  <img src="${liveBadgeUrl}" alt="AgentLens ${label.trim() || 'GEO Readiness'}" />\n</a>`;
+  const safeMdAlt = safeLabel.replace(/\\/g, '\\\\').replace(/\[/g, '\\[').replace(/\]/g, '\\]');
+  const safeHtmlAlt = safeLabel
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  const markdownSnippet = `[![AgentLens ${safeMdAlt}](${liveBadgeUrl})](${auditPermalink})`;
+  const htmlSnippet = `<a href="${auditPermalink}" target="_blank" rel="noopener noreferrer">\n  <img src="${liveBadgeUrl}" alt="AgentLens ${safeHtmlAlt}" />\n</a>`;
   const shieldsUrl = `https://img.shields.io/endpoint?url=${encodeURIComponent(`${liveBadgeUrl}&format=shields`)}`;
 
   const copyText = async (key: string, value: string) => {
@@ -54,7 +61,8 @@ export const BadgeEmbedModal: React.FC<BadgeEmbedModalProps> = ({
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1800);
     } catch {
-      // ignore clipboard errors
+      setCopiedKey(`${key}:error`);
+      setTimeout(() => setCopiedKey(null), 2200);
     }
   };
 

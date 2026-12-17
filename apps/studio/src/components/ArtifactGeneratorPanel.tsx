@@ -13,6 +13,7 @@ export const ArtifactGeneratorPanel: React.FC<ArtifactGeneratorPanelProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ArtifactTab>('llms');
   const [copiedTab, setCopiedTab] = useState<ArtifactTab | null>(null);
+  const [copyError, setCopyError] = useState(false);
 
   const tabMeta: Record<
     ArtifactTab,
@@ -46,10 +47,13 @@ export const ArtifactGeneratorPanel: React.FC<ArtifactGeneratorPanelProps> = ({
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(current.content);
+      setCopyError(false);
       setCopiedTab(activeTab);
       setTimeout(() => setCopiedTab(null), 1800);
     } catch {
-      // ignore clipboard restrictions in non-HTTPS contexts
+      setCopiedTab(null);
+      setCopyError(true);
+      setTimeout(() => setCopyError(false), 2200);
     }
   };
 
@@ -88,6 +92,8 @@ export const ArtifactGeneratorPanel: React.FC<ArtifactGeneratorPanelProps> = ({
                 <Check className="w-3.5 h-3.5 text-emerald-400" />
                 Copied!
               </>
+            ) : copyError ? (
+              <span className="text-amber-300">Clipboard blocked</span>
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5" />

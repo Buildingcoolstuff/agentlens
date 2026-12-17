@@ -298,4 +298,55 @@ describe('createBadgeWorkerHandler (Issue #37)', () => {
       globalThis.fetch = originalFetch;
     }
   });
+
+  it('enforces HEAD semantics, q=0 weight, extraSections on string llmsTxt, CSP & SSRF guards', async () => {
+    const middleware = createAgentLensEdgeMiddleware({
+      llmsTxt: '# Static Base',
+      extraSections: '## Custom Footer\n- Verified line',
+      config: SAMPLE_CONFIG,
+    });
+
+    // HEAD returns metadata headers with empty body
+    const headRes = await middleware(new Request('https://garuda.shoes/llms.txt', { method: 'HEAD' }));
+    expect(headRes).not.toBeNull();
+    expect(headRes?.status).toBe(200);
+    expect(headRes?.headers.get('X-AgentLens-Negotiated')).toBe('1');
+    expect(await headRes?.text()).toBe('');
+
+    const llmsRes = await middleware(new Request('https://garuda.shoes/llms.txt'));
+    const llmsBody = await llmsRes?.text();
+    expect(llmsBody).toContain('# Static Base');
+    expect(llmsBody).toContain('## Custom Footer');
+
+    // Accept: text/markdown;q=0 must NOT negotiate Markdown
+    const qZeroRes = await middleware(
+      new Request('https://garuda.shoes/docs', {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 Chrome/132.0',
+          Accept: 'text/html, text/markdown;q=0',
+        },
+      })
+    );
+    expect(qZeroRes).toBeNull();
+
+    // Badge worker blocks CGNAT / trailing-dot SSRF and returns JSON error on ?format=shields
+    const worker = createBadgeWorkerHandler();
+    const blockedSvg = await worker.fetch(
+      new Request('https://badge.agentlens.dev/score?url=http://100.64.0.1/admin')
+    );
+    expect(blockedSvg.status).toBe(400);
+    expect(blockedSvg.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+    expect(await blockedSvg.text()).toContain('blocked');
+
+    const blockedShields = await worker.fetch(
+      new Request('https://badge.agentlens.dev/score?url=http://localhost./&format=shields')
+    );
+    expect(blockedShields.status).toBe(400);
+    expect(blockedShields.headers.get('Content-Type')).toContain('application/json');
+    expect((await blockedShields.json()) as { message: string }).toMatchObject({
+      schemaVersion: 1,
+      message: 'blocked',
+      color: 'lightgrey',
+    });
+  });
 });

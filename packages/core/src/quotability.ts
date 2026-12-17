@@ -227,9 +227,12 @@ export function analyzeQuotability(html: string): QuotabilityAnalysis {
   // 3. Marketing Puffery Noise
   const detectedPuffery: string[] = [];
   for (const w of words) {
-    const cleanWord = w.toLowerCase().replace(/[^a-z]/g, '');
-    if (PUFFERY_LEXICON.has(cleanWord)) {
-      detectedPuffery.push(cleanWord);
+    const cleanAlpha = w.toLowerCase().replace(/[^a-z]/g, '');
+    const cleanHyphen = w.toLowerCase().replace(/[^a-z-]/g, '');
+    if (PUFFERY_LEXICON.has(cleanAlpha)) {
+      detectedPuffery.push(cleanAlpha);
+    } else if (PUFFERY_LEXICON.has(cleanHyphen)) {
+      detectedPuffery.push(cleanHyphen);
     }
   }
   const noiseUnitsCount = detectedPuffery.length;

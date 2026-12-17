@@ -15,6 +15,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   audit,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   if (!isOpen) return null;
 
@@ -24,6 +25,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     sFetch: String(audit.report.sFetch),
     sRender: String(audit.report.sRender),
     gap: String(audit.report.blindnessGap),
+    ghosts: String(audit.report.ghostElements.length),
   });
   const shareUrl = `${origin}${audit.permalinkPath}?${queryParams.toString()}`;
 
@@ -52,10 +54,13 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   const handleCopyUrl = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
+      setCopyError(false);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 1800);
     } catch {
-      // ignore clipboard errors
+      setCopiedLink(false);
+      setCopyError(true);
+      setTimeout(() => setCopyError(false), 2200);
     }
   };
 
@@ -112,6 +117,8 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
                     <Check className="w-3.5 h-3.5" />
                     Copied
                   </>
+                ) : copyError ? (
+                  <>Clipboard blocked</>
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />

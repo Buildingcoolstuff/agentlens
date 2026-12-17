@@ -7,6 +7,37 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const SAFE_VERSION_REGEX = /^(?:latest|next|\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?)$/;
+const SAFE_GIT_REF_REGEX = /^[A-Za-z0-9._/-]+$/;
+const WINDOWS_SHELL_META_REGEX = /[&|<>^%!`$\r\n;]/;
+
+function escapeWorkflowCommandData(value) {
+  return String(value ?? '')
+    .replace(/%/g, '%25')
+    .replace(/\r/g, '%0D')
+    .replace(/\n/g, '%0A');
+}
+
+function escapeWorkflowCommandProperty(value) {
+  return escapeWorkflowCommandData(value).replace(/:/g, '%3A').replace(/,/g, '%2C');
+}
+
+function resolveWindowsNpxCliJs() {
+  const candidates = [
+    path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js'),
+    process.env.APPDATA
+      ? path.join(process.env.APPDATA, 'npm', 'node_modules', 'npm', 'bin', 'npx-cli.js')
+      : '',
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /**
  * Resolves the target URL or local file path to audit.
  */
@@ -41,11 +72,15 @@ export function resolveCliInvocation({
     return { command: process.execPath, baseArgs: [resolved], source: 'custom-cli-path' };
   }
 
-  const candidateBins = [
-    path.resolve(actionDir, '../../../packages/cli/dist/bin.js'),
-    path.resolve(cwd, 'packages/cli/dist/bin.js'),
-    path.resolve(cwd, 'node_modules/agentlens/dist/bin.js'),
-  ];
+  // On pull_request_target, the checked-out PR workspace is untrusted; never load binaries from cwd.
+  const isUntrustedPrTarget = process.env.GITHUB_EVENT_NAME === 'pull_request_target';
+  const candidateBins = isUntrustedPrTarget
+    ? [path.resolve(actionDir, '../../../packages/cli/dist/bin.js')]
+    : [
+        path.resolve(actionDir, '../../../packages/cli/dist/bin.js'),
+        path.resolve(cwd, 'packages/cli/dist/bin.js'),
+        path.resolve(cwd, 'node_modules/agentlens/dist/bin.js'),
+      ];
 
   for (const binPath of candidateBins) {
     if (existsSync(binPath)) {
@@ -53,9 +88,25 @@ export function resolveCliInvocation({
     }
   }
 
-  const npxCmd = platform === 'win32' ? 'npx.cmd' : 'npx';
-  const pkg = version && version !== 'latest' ? `agentlens@${version}` : 'agentlens@latest';
-  return { command: npxCmd, baseArgs: ['--yes', pkg], source: 'npx' };
+  const trimmedVersion = (version || 'latest').trim();
+  if (!SAFE_VERSION_REGEX.test(trimmedVersion)) {
+    throw new Error(`Invalid agentlens-version input: "${trimmedVersion}"`);
+  }
+
+  const pkg =
+    trimmedVersion && trimmedVersion !== 'latest'
+      ? `agentlens@${trimmedVersion}`
+      : 'agentlens@latest';
+
+  if (platform === 'win32') {
+    const npxCliJs = resolveWindowsNpxCliJs();
+    if (npxCliJs) {
+      return { command: process.execPath, baseArgs: [npxCliJs, '--yes', pkg], source: 'npx' };
+    }
+    return { command: 'npx.cmd', baseArgs: ['--yes', pkg], source: 'npx' };
+  }
+
+  return { command: 'npx', baseArgs: ['--yes', pkg], source: 'npx' };
 }
 
 /**
@@ -74,9 +125,14 @@ export function buildCliArgs({
   baselinePath,
   commentKey,
 }) {
+  const normalizedTarget = String(target ?? '').trim();
+  if (!normalizedTarget || normalizedTarget.startsWith('-')) {
+    throw new Error(`Invalid audit target: "${normalizedTarget}"`);
+  }
+
   const args = [
     'audit',
-    target,
+    normalizedTarget,
     '--threshold',
     String(threshold),
     '--max-gap-increase',
@@ -89,7 +145,11 @@ export function buildCliArgs({
   ];
 
   if (commentKey) {
-    args.push('--comment-key', commentKey);
+    const trimmedKey = String(commentKey).trim();
+    if (trimmedKey.startsWith('-')) {
+      throw new Error(`Invalid comment-key: "${trimmedKey}"`);
+    }
+    args.push('--comment-key', trimmedKey);
   }
   if (render) {
     args.push('--render');
@@ -117,6 +177,7 @@ export function extractActionOutputs({
   sarifPath,
   reportPath,
   markdownPath,
+  commentKey = '',
 }) {
   const sFetch = typeof report?.sFetch === 'number' ? String(report.sFetch) : '';
   const sRender = typeof report?.sRender === 'number' ? String(report.sRender) : '';
@@ -129,6 +190,8 @@ export function extractActionOutputs({
     typeof baselineReport?.blindnessGap === 'number'
       ? String(report.blindnessGap - baselineReport.blindnessGap)
       : '';
+  const safeKey = String(commentKey || '').trim().replace(/[^a-zA-Z0-9._-]/g, '-');
+  const sarifCategory = safeKey ? `agentlens-geo-${safeKey}` : 'agentlens-geo';
 
   return {
     's-fetch': sFetch,
@@ -137,6 +200,7 @@ export function extractActionOutputs({
     status: exitCode === 0 ? 'pass' : 'fail',
     'exit-code': String(exitCode),
     'sarif-file': sarifPath && fs.existsSync(sarifPath) ? sarifPath : '',
+    'sarif-category': sarifCategory,
     'report-file': reportPath && fs.existsSync(reportPath) ? reportPath : '',
     'markdown-file': markdownPath && fs.existsSync(markdownPath) ? markdownPath : '',
     'baseline-s-fetch': baselineSFetch,
@@ -152,8 +216,11 @@ export function writeActionOutputs(outputs, outputFilePath = process.env.GITHUB_
   const lines = [];
   for (const [key, value] of Object.entries(outputs)) {
     const str = String(value ?? '');
-    if (str.includes('\n')) {
-      const delimiter = `EOF_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    if (str.includes('\n') || str.includes('\r')) {
+      let delimiter = `EOF_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      while (str.includes(delimiter)) {
+        delimiter = `${delimiter}_${Math.random().toString(36).slice(2, 6)}`;
+      }
       lines.push(`${key}<<${delimiter}\n${str}\n${delimiter}`);
     } else {
       lines.push(`${key}=${str}`);
@@ -170,11 +237,23 @@ function runCliCommand(invocation, args, { cwd, suppressSummary = false } = {}) 
     env.GITHUB_ACTIONS = 'false';
   }
 
-  return spawnSync(invocation.command, [...invocation.baseArgs, ...args], {
+  const allArgs = [...invocation.baseArgs, ...args];
+  const needsWinCmdShell =
+    process.platform === 'win32' && invocation.command.toLowerCase().endsWith('.cmd');
+
+  if (needsWinCmdShell) {
+    for (const arg of allArgs) {
+      if (WINDOWS_SHELL_META_REGEX.test(arg)) {
+        throw new Error(`Refusing unsafe Windows shell argument: "${arg}"`);
+      }
+    }
+  }
+
+  return spawnSync(invocation.command, allArgs, {
     cwd,
     env,
     stdio: 'inherit',
-    shell: process.platform === 'win32' && invocation.command.endsWith('.cmd'),
+    shell: needsWinCmdShell,
   });
 }
 
@@ -185,8 +264,15 @@ function tryPrepareBaseBranchBaseline({
   fileTarget,
   render,
 }) {
-  const baseRef = process.env.GITHUB_BASE_REF;
-  if (!baseRef) return null;
+  const baseRef = (process.env.GITHUB_BASE_REF || '').trim();
+  if (
+    !baseRef ||
+    baseRef.startsWith('-') ||
+    baseRef.includes('..') ||
+    !SAFE_GIT_REF_REGEX.test(baseRef)
+  ) {
+    return null;
+  }
 
   try {
     const absTarget = path.resolve(cwd, fileTarget);
@@ -197,7 +283,7 @@ function tryPrepareBaseBranchBaseline({
     }).trim();
 
     const relTarget = path.relative(repoRoot, absTarget).replace(/\\/g, '/');
-    if (!relTarget || relTarget.startsWith('..')) {
+    if (!relTarget || relTarget.startsWith('..') || path.isAbsolute(relTarget)) {
       return null;
     }
 
@@ -209,7 +295,7 @@ function tryPrepareBaseBranchBaseline({
       });
     } catch {
       try {
-        execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', baseRef], {
+        execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', '--', baseRef], {
           cwd: repoRoot,
           stdio: 'ignore',
         });
@@ -273,7 +359,9 @@ function tryPrepareBaseBranchBaseline({
       baseArgs.push('--render');
     }
 
-    console.log(`::group::AgentLens Baseline Audit (origin/${baseRef}:${relTarget})`);
+    console.log(
+      `::group::${escapeWorkflowCommandData(`AgentLens Baseline Audit (origin/${baseRef}:${relTarget})`)}`
+    );
     runCliCommand(invocation, baseArgs, { cwd: baseStageDir, suppressSummary: true });
     console.log('::endgroup::');
 
@@ -324,9 +412,14 @@ export async function main() {
     if (fs.existsSync(resolved)) {
       baselinePath = resolved;
     } else {
-      console.warn(`::warning::Configured baseline-file not found: ${resolved}`);
+      console.warn(
+        `::warning::${escapeWorkflowCommandData(`Configured baseline-file not found: ${resolved}`)}`
+      );
     }
   } else if (explicitBaselineUrl) {
+    if (explicitBaselineUrl.startsWith('-')) {
+      throw new Error(`Invalid baseline-url: "${explicitBaselineUrl}"`);
+    }
     const urlBaselinePath = path.join(tempDir, 'baseline-url-report.json');
     const urlBaselineArgs = [
       'audit',
@@ -340,7 +433,9 @@ export async function main() {
     ];
     if (render) urlBaselineArgs.push('--render');
 
-    console.log(`::group::AgentLens Baseline Audit (${explicitBaselineUrl})`);
+    console.log(
+      `::group::${escapeWorkflowCommandData(`AgentLens Baseline Audit (${explicitBaselineUrl})`)}`
+    );
     runCliCommand(invocation, urlBaselineArgs, { cwd, suppressSummary: true });
     console.log('::endgroup::');
 
@@ -397,6 +492,7 @@ export async function main() {
     sarifPath: sarif ? sarifPath : '',
     reportPath,
     markdownPath,
+    commentKey,
   });
 
   writeActionOutputs(outputs);
@@ -412,8 +508,9 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   main().catch((err) => {
+    const msg = err instanceof Error ? err.message : String(err);
     console.error(
-      `::error title=AgentLens Action Error::${err instanceof Error ? err.message : String(err)}`
+      `::error title=${escapeWorkflowCommandProperty('AgentLens Action Error')}::${escapeWorkflowCommandData(msg)}`
     );
     process.exit(1);
   });

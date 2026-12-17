@@ -1,4 +1,4 @@
-# AgentLe (`agentlens`)
+# AgentLens (`agentlens`)
 
 > **The Open-Source Generative Engine Optimization (GEO) & Agentic Web Engine — Audit in the Browser, Compile in the Build, Orient at the Edge.**
 
