@@ -1,0 +1,125 @@
+name: Chrome Extension Release & Validation
+
+on:
+  push:
+    tags:
+      - 'extension-v*'
+    branches:
+      - main
+    paths:
+      - 'apps/extension/**'
+      - '.github/workflows/extension-release.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'apps/extension/**'
+      - '.github/workflows/extension-release.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: 12.14.0
+  NODE_VERSION: 20
+
+jobs:
+  validate-and-package:
+    name: Build, Validate MV3 & Package Extension
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Extension Workspace
+        run: pnpm exec turbo run build --filter=@agentlens/extension...
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+
+      - name: Type Check Extension & Dependencies
+        run: pnpm exec turbo run check-types --filter=@agentlens/extension...
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+
+      - name: Run Extension Tests
+        run: pnpm exec turbo run test --filter=@agentlens/extension
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+
+      - name: Validate MV3 Manifest, Store Assets & Build Zip
+        run: pnpm --filter @agentlens/extension package
+
+      - name: Upload Chrome Web Store Package Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentlens-chrome-extension-package
+          path: |
+            apps/extension/dist-package/*.zip
+            apps/extension/store-assets/*
+          retention-days: 30
+
+  github-release:
+    name: Create GitHub Extension Release
+    needs: validate-and-package
+    if: startsWith(github.ref, 'refs/tags/extension-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agentlens-chrome-extension-package
+          path: release-artifacts
+
+      - name: Publish Tag Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*.zip
+          generate_release_notes: true
+
+  publish-chrome-web-store:
+    name: Upload & Publish to Chrome Web Store
+    needs: validate-and-package
+    if: startsWith(github.ref, 'refs/tags/extension-v') && vars.CWS_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agentlens-chrome-extension-package
+          path: release-artifacts
+
+      - name: Upload & Publish Package via Chrome Web Store API v1.1
+        env:
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+        run: |
+          set -euo pipefail
+          ZIP_FILE=$(ls release-artifacts/*.zip | head -n 1)
+          ACCESS_TOKEN=$(curl -sS -X POST https://oauth2.googleapis.com/token \
+            -d "client_id=$CHROME_CLIENT_ID" \
+            -d "client_secret=$CHROME_CLIENT_SECRET" \
+            -d "refresh_token=$CHROME_REFRESH_TOKEN" \
+            -d "grant_type=refresh_token" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.access_token) process.exit(1); console.log(d.access_token);")
+          curl -fsSL -H "Authorization: Bearer $ACCESS_TOKEN" -H "x-goog-api-version: 2" \
+            -X PUT -T "$ZIP_FILE" \
+            "https://www.googleapis.com/upload/chromewebstore/v1.1/items/$CHROME_EXTENSION_ID"
+          curl -fsSL -H "Authorization: Bearer $ACCESS_TOKEN" -H "x-goog-api-version: 2" -H "Content-Length: 0" \
+            -X POST \
+            "https://www.googleapis.com/chromewebstore/v1.1/items/$CHROME_EXTENSION_ID/publish"

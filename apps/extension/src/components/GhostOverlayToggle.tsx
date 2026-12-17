@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Ghost, Sparkles, Check } from 'lucide-react';
 import type { GhostElement } from '@agentlens/schema';
+import { getTargetTab, sendMessageWithAutoInject } from '../utils/tabMessaging.js';
 
 interface GhostOverlayToggleProps {
   ghostElements: GhostElement[];
@@ -11,17 +12,17 @@ export const GhostOverlayToggle: React.FC<GhostOverlayToggleProps> = ({ ghostEle
 
   const toggleHighlight = async () => {
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = await getTargetTab();
       if (!tab?.id) return;
 
       if (!isHighlighted) {
-        await chrome.tabs.sendMessage(tab.id, {
+        await sendMessageWithAutoInject(tab.id, {
           type: 'HIGHLIGHT_GHOSTS',
           ghosts: ghostElements,
         });
         setIsHighlighted(true);
       } else {
-        await chrome.tabs.sendMessage(tab.id, { type: 'CLEAR_GHOSTS' });
+        await sendMessageWithAutoInject(tab.id, { type: 'CLEAR_GHOSTS' });
         setIsHighlighted(false);
       }
     } catch (err) {

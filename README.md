@@ -238,9 +238,16 @@ Load `apps/extension/dist` as an unpacked extension in Chrome:
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select `agentlens/apps/extension/dist`.
 3. Open any website:
-   - **Dual-Score Header**: Instant readout of $S_{\text{fetch}}$ vs $S_{\text{render}}$.
+   - **Dual-Score Header**: Instant readout of $S_{\text{fetch}}$ vs $S_{\text{render}}$ (auto-injecting `content.js` seamlessly onto pre-existing open tabs via `chrome.scripting`).
+   - **DevTools SSR vs Hydrated Diff Inspector**: Open Chrome DevTools -> **AgentLens** for a side-by-side HTML split view highlighting Next.js streaming Suspense traps (`id="S:..."`, `id="B:..."`), missing prices, headings, and JSON-LD nodes in neon red, plus a 1-click **Export Patch** Next.js Server Component generator.
    - **Highlight Ghost Elements**: 1-click toggle that outlines elements missing from raw SSR in pulsing neon red with tooltip diagnostics.
    - **1-Click Fix Bundle Handoff**: Extracts missing facts and outputs ready-to-paste `facts.config.json`, JSON-LD, and Next.js / Shopify snippets.
+
+Package & validate for Chrome Web Store release (`dist-package/agentlens-chrome-v1.0.0.zip` + assets in `apps/extension/store-assets/`):
+```bash
+pnpm --filter @agentlens/extension... build
+pnpm --filter @agentlens/extension package
+```
 
 ---
 
