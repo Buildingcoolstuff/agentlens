@@ -1,0 +1,3050 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-18T15:15:52.265Z",
+  "renderMode": "dual-dom-chromium",
+  "stats": {
+    "catalogTarget": 1000,
+    "auditedCount": 74,
+    "skippedCount": 1,
+    "dualDomCount": 74,
+    "medianSFetch": 82,
+    "averageSFetch": 80,
+    "medianSRender": 82,
+    "averageSRender": 82,
+    "medianBlindnessGap": 0,
+    "averageBlindnessGap": 2,
+    "failureBreakdown": [
+      {
+        "tag": "no-ncs",
+        "label": "Missing NCS Boundaries",
+        "count": 74,
+        "pct": 100
+      },
+      {
+        "tag": "no-webmcp",
+        "label": "No Continuity/WebMCP",
+        "count": 73,
+        "pct": 99
+      },
+      {
+        "tag": "no-wikidata",
+        "label": "Missing Wikidata",
+        "count": 63,
+        "pct": 85
+      },
+      {
+        "tag": "puffery-noise",
+        "label": "Marketing Puffery",
+        "count": 28,
+        "pct": 38
+      },
+      {
+        "tag": "no-jsonld",
+        "label": "Missing JSON-LD",
+        "count": 27,
+        "pct": 36
+      },
+      {
+        "tag": "jsonld-parity",
+        "label": "JSON-LD Parity Gap",
+        "count": 11,
+        "pct": 15
+      },
+      {
+        "tag": "suspense-trap",
+        "label": "Suspense Traps",
+        "count": 11,
+        "pct": 15
+      },
+      {
+        "tag": "csr-shell",
+        "label": "CSR Blind Shell",
+        "count": 2,
+        "pct": 3
+      },
+      {
+        "tag": "robots-blocked",
+        "label": "AI Bots Blocked",
+        "count": 0,
+        "pct": 0
+      }
+    ],
+    "categoryBreakdown": [
+      {
+        "category": "Cloud & Infrastructure",
+        "count": 15,
+        "medianSFetch": 85,
+        "averageBlindnessGap": 1
+      },
+      {
+        "category": "SaaS & Productivity",
+        "count": 14,
+        "medianSFetch": 85,
+        "averageBlindnessGap": 1
+      },
+      {
+        "category": "Developer Tools",
+        "count": 13,
+        "medianSFetch": 82,
+        "averageBlindnessGap": 1
+      },
+      {
+        "category": "AI & LLMs",
+        "count": 10,
+        "medianSFetch": 80,
+        "averageBlindnessGap": 9
+      },
+      {
+        "category": "E-Commerce & Retail",
+        "count": 5,
+        "medianSFetch": 79,
+        "averageBlindnessGap": 0
+      },
+      {
+        "category": "Open Source & Docs",
+        "count": 17,
+        "medianSFetch": 77,
+        "averageBlindnessGap": 1
+      }
+    ]
+  },
+  "entries": [
+    {
+      "domain": "stripe.com",
+      "name": "Stripe",
+      "category": "SaaS & Productivity",
+      "url": "https://stripe.com/in",
+      "sFetch": 92,
+      "sRender": 92,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:30.798Z",
+      "rank": 1
+    },
+    {
+      "domain": "cal.com",
+      "name": "Cal.com",
+      "category": "SaaS & Productivity",
+      "url": "https://cal.com/",
+      "sFetch": 89,
+      "sRender": 89,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 3,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:26.063Z",
+      "rank": 2
+    },
+    {
+      "domain": "cloudflare.com",
+      "name": "Cloudflare",
+      "category": "Cloud & Infrastructure",
+      "url": "https://www.cloudflare.com/",
+      "sFetch": 89,
+      "sRender": 89,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:04.582Z",
+      "rank": 3
+    },
+    {
+      "domain": "mintlify.com",
+      "name": "Mintlify",
+      "category": "Developer Tools",
+      "url": "https://www.mintlify.com/",
+      "sFetch": 89,
+      "sRender": 89,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:14.189Z",
+      "rank": 4
+    },
+    {
+      "domain": "netlify.com",
+      "name": "Netlify",
+      "category": "Cloud & Infrastructure",
+      "url": "https://www.netlify.com/",
+      "sFetch": 89,
+      "sRender": 89,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:13.974Z",
+      "rank": 5
+    },
+    {
+      "domain": "apple.com",
+      "name": "Apple",
+      "category": "E-Commerce & Retail",
+      "url": "https://www.apple.com/",
+      "sFetch": 87,
+      "sRender": 87,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:45.321Z",
+      "rank": 6
+    },
+    {
+      "domain": "mongodb.com",
+      "name": "MongoDB",
+      "category": "Cloud & Infrastructure",
+      "url": "https://www.mongodb.com/",
+      "sFetch": 87,
+      "sRender": 87,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:24.505Z",
+      "rank": 7
+    },
+    {
+      "domain": "n8n.io",
+      "name": "n8n",
+      "category": "SaaS & Productivity",
+      "url": "https://n8n.io/",
+      "sFetch": 87,
+      "sRender": 87,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:26.216Z",
+      "rank": 8
+    },
+    {
+      "domain": "railway.com",
+      "name": "Railway",
+      "category": "Cloud & Infrastructure",
+      "url": "https://railway.com/",
+      "sFetch": 87,
+      "sRender": 87,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:13.561Z",
+      "rank": 9
+    },
+    {
+      "domain": "raycast.com",
+      "name": "Raycast",
+      "category": "SaaS & Productivity",
+      "url": "https://www.raycast.com/",
+      "sFetch": 87,
+      "sRender": 87,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 19,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:25.771Z",
+      "rank": 10
+    },
+    {
+      "domain": "together.ai",
+      "name": "Together AI",
+      "category": "AI & LLMs",
+      "url": "https://www.together.ai/",
+      "sFetch": 87,
+      "sRender": 87,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:17.238Z",
+      "rank": 11
+    },
+    {
+      "domain": "docker.com",
+      "name": "Docker",
+      "category": "Cloud & Infrastructure",
+      "url": "https://www.docker.com/",
+      "sFetch": 86,
+      "sRender": 86,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 5,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 75,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:34.625Z",
+      "rank": 12
+    },
+    {
+      "domain": "webflow.com",
+      "name": "Webflow",
+      "category": "SaaS & Productivity",
+      "url": "https://webflow.com/",
+      "sFetch": 86,
+      "sRender": 86,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "JSON_LD_VISIBLE_PARITY_MISMATCH",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 80,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:45.246Z",
+      "rank": 13
+    },
+    {
+      "domain": "algolia.com",
+      "name": "Algolia",
+      "category": "Developer Tools",
+      "url": "https://www.algolia.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 50,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:13.832Z",
+      "rank": 14
+    },
+    {
+      "domain": "anthropic.com",
+      "name": "Anthropic",
+      "category": "AI & LLMs",
+      "url": "https://www.anthropic.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:00.309Z",
+      "rank": 15
+    },
+    {
+      "domain": "digitalocean.com",
+      "name": "DigitalOcean",
+      "category": "Cloud & Infrastructure",
+      "url": "https://www.digitalocean.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "CONFLICTING_JSON_LD_ENTITIES",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 75,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:34.777Z",
+      "rank": 16
+    },
+    {
+      "domain": "figma.com",
+      "name": "Figma",
+      "category": "SaaS & Productivity",
+      "url": "https://www.figma.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:13.977Z",
+      "rank": 17
+    },
+    {
+      "domain": "fly.io",
+      "name": "Fly.io",
+      "category": "Cloud & Infrastructure",
+      "url": "https://fly.io/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:13.698Z",
+      "rank": 18
+    },
+    {
+      "domain": "framer.com",
+      "name": "Framer",
+      "category": "SaaS & Productivity",
+      "url": "https://www.framer.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:36.990Z",
+      "rank": 19
+    },
+    {
+      "domain": "grafana.com",
+      "name": "Grafana Labs",
+      "category": "Developer Tools",
+      "url": "https://grafana.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:54.304Z",
+      "rank": 20
+    },
+    {
+      "domain": "mistral.ai",
+      "name": "Mistral AI",
+      "category": "AI & LLMs",
+      "url": "https://mistral.ai/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:01.445Z",
+      "rank": 21
+    },
+    {
+      "domain": "neon.tech",
+      "name": "Neon",
+      "category": "Cloud & Infrastructure",
+      "url": "https://neon.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:24.340Z",
+      "rank": 22
+    },
+    {
+      "domain": "nike.com",
+      "name": "Nike",
+      "category": "E-Commerce & Retail",
+      "url": "https://www.nike.in/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:53.954Z",
+      "rank": 23
+    },
+    {
+      "domain": "notion.so",
+      "name": "Notion",
+      "category": "SaaS & Productivity",
+      "url": "https://www.notion.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:14.781Z",
+      "rank": 24
+    },
+    {
+      "domain": "python.org",
+      "name": "Python",
+      "category": "Open Source & Docs",
+      "url": "https://www.python.org/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:54.102Z",
+      "rank": 25
+    },
+    {
+      "domain": "resend.com",
+      "name": "Resend",
+      "category": "Developer Tools",
+      "url": "https://resend.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:06.418Z",
+      "rank": 26
+    },
+    {
+      "domain": "retool.com",
+      "name": "Retool",
+      "category": "SaaS & Productivity",
+      "url": "https://retool.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:36.744Z",
+      "rank": 27
+    },
+    {
+      "domain": "zapier.com",
+      "name": "Zapier",
+      "category": "SaaS & Productivity",
+      "url": "https://zapier.com/",
+      "sFetch": 85,
+      "sRender": 85,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 31,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:26.975Z",
+      "rank": 28
+    },
+    {
+      "domain": "twilio.com",
+      "name": "Twilio",
+      "category": "Developer Tools",
+      "url": "https://www.twilio.com/en-us",
+      "sFetch": 84,
+      "sRender": 87,
+      "blindnessGap": 3,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NUMERIC_SPECS_OMITTED_IN_SSR",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 88,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:06.192Z",
+      "rank": 29
+    },
+    {
+      "domain": "posthog.com",
+      "name": "PostHog",
+      "category": "Developer Tools",
+      "url": "https://posthog.com/",
+      "sFetch": 83,
+      "sRender": 83,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "CONFLICTING_JSON_LD_ENTITIES",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 75,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:45.790Z",
+      "rank": 30
+    },
+    {
+      "domain": "clerk.com",
+      "name": "Clerk",
+      "category": "Developer Tools",
+      "url": "https://clerk.com/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:54.059Z",
+      "rank": 31
+    },
+    {
+      "domain": "huggingface.co",
+      "name": "Hugging Face",
+      "category": "AI & LLMs",
+      "url": "https://huggingface.co/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:01.213Z",
+      "rank": 32
+    },
+    {
+      "domain": "modelcontextprotocol.io",
+      "name": "Model Context Protocol",
+      "category": "Open Source & Docs",
+      "url": "https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "CONFLICTING_JSON_LD_ENTITIES",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 75,
+        "entityFreshness": 75,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:04.353Z",
+      "rank": 33
+    },
+    {
+      "domain": "planetscale.com",
+      "name": "PlanetScale",
+      "category": "Cloud & Infrastructure",
+      "url": "https://planetscale.com/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:24.201Z",
+      "rank": 34
+    },
+    {
+      "domain": "playwright.dev",
+      "name": "Playwright",
+      "category": "Open Source & Docs",
+      "url": "https://playwright.dev/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:54.453Z",
+      "rank": 35
+    },
+    {
+      "domain": "pnpm.io",
+      "name": "pnpm",
+      "category": "Open Source & Docs",
+      "url": "https://pnpm.io/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:04.519Z",
+      "rank": 36
+    },
+    {
+      "domain": "prisma.io",
+      "name": "Prisma",
+      "category": "Developer Tools",
+      "url": "https://www.prisma.io/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:54.569Z",
+      "rank": 37
+    },
+    {
+      "domain": "redis.io",
+      "name": "Redis",
+      "category": "Cloud & Infrastructure",
+      "url": "https://redis.io/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "JSON_LD_VISIBLE_PARITY_MISMATCH",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 50,
+        "jsonld": 90,
+        "entityFreshness": 75,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:34.483Z",
+      "rank": 38
+    },
+    {
+      "domain": "replicate.com",
+      "name": "Replicate",
+      "category": "AI & LLMs",
+      "url": "https://replicate.com/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 3,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:16.708Z",
+      "rank": 39
+    },
+    {
+      "domain": "supabase.com",
+      "name": "Supabase",
+      "category": "Cloud & Infrastructure",
+      "url": "https://supabase.com/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:30.360Z",
+      "rank": 40
+    },
+    {
+      "domain": "typescriptlang.org",
+      "name": "TypeScript",
+      "category": "Open Source & Docs",
+      "url": "https://www.typescriptlang.org/",
+      "sFetch": 82,
+      "sRender": 82,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 3,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 100,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:46.141Z",
+      "rank": 41
+    },
+    {
+      "domain": "meilisearch.com",
+      "name": "Meilisearch",
+      "category": "Developer Tools",
+      "url": "https://www.meilisearch.com/",
+      "sFetch": 82,
+      "sRender": 92,
+      "blindnessGap": 10,
+      "status": "pass",
+      "ghostCount": 5,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NEXTJS_SUSPENSE_TRAP",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 60,
+        "quotability": 100,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:05.637Z",
+      "rank": 42
+    },
+    {
+      "domain": "turso.tech",
+      "name": "Turso",
+      "category": "Cloud & Infrastructure",
+      "url": "https://turso.tech/",
+      "sFetch": 81,
+      "sRender": 81,
+      "blindnessGap": 0,
+      "status": "pass",
+      "ghostCount": 3,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "CONFLICTING_JSON_LD_ENTITIES",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 75,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:24.127Z",
+      "rank": 43
+    },
+    {
+      "domain": "allbirds.com",
+      "name": "Allbirds",
+      "category": "E-Commerce & Retail",
+      "url": "https://www.allbirds.com/",
+      "sFetch": 79,
+      "sRender": 79,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "BARE_PRONOUN_FRAGMENTATION",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 85,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:50.804Z",
+      "rank": 44
+    },
+    {
+      "domain": "sentry.io",
+      "name": "Sentry",
+      "category": "Developer Tools",
+      "url": "https://sentry.io/welcome/",
+      "sFetch": 79,
+      "sRender": 79,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "CONFLICTING_JSON_LD_ENTITIES",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 75,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:45.441Z",
+      "rank": 45
+    },
+    {
+      "domain": "auth0.com",
+      "name": "Auth0",
+      "category": "Developer Tools",
+      "url": "https://auth0.com/",
+      "sFetch": 78,
+      "sRender": 78,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 3,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "JSON_LD_VISIBLE_PARITY_MISMATCH",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "jsonld-parity",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 35,
+        "jsonld": 76,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:54.853Z",
+      "rank": 46
+    },
+    {
+      "domain": "dropbox.com",
+      "name": "Dropbox",
+      "category": "SaaS & Productivity",
+      "url": "https://www.dropbox.com/",
+      "sFetch": 78,
+      "sRender": 80,
+      "blindnessGap": 2,
+      "status": "warning",
+      "ghostCount": 4,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NUMERIC_SPECS_OMITTED_IN_SSR",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "JSON_LD_VISIBLE_PARITY_MISMATCH",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 93,
+        "quotability": 50,
+        "jsonld": 90,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:51.015Z",
+      "rank": 47
+    },
+    {
+      "domain": "vercel.com",
+      "name": "Vercel",
+      "category": "Cloud & Infrastructure",
+      "url": "https://vercel.com/",
+      "sFetch": 78,
+      "sRender": 86,
+      "blindnessGap": 8,
+      "status": "warning",
+      "ghostCount": 4,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NEXTJS_SUSPENSE_TRAP",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "JSON_LD_VISIBLE_PARITY_MISMATCH",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "jsonld-parity",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 70,
+        "quotability": 70,
+        "jsonld": 90,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:29.557Z",
+      "rank": 48
+    },
+    {
+      "domain": "astro.build",
+      "name": "Astro",
+      "category": "Open Source & Docs",
+      "url": "https://astro.build/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:36.158Z",
+      "rank": 49
+    },
+    {
+      "domain": "biomejs.dev",
+      "name": "Biome",
+      "category": "Open Source & Docs",
+      "url": "https://biomejs.dev/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:54.486Z",
+      "rank": 50
+    },
+    {
+      "domain": "github.com",
+      "name": "GitHub",
+      "category": "Developer Tools",
+      "url": "https://github.com/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:46.179Z",
+      "rank": 51
+    },
+    {
+      "domain": "groq.com",
+      "name": "Groq",
+      "category": "AI & LLMs",
+      "url": "https://groq.com/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:09.669Z",
+      "rank": 52
+    },
+    {
+      "domain": "kubernetes.io",
+      "name": "Kubernetes",
+      "category": "Cloud & Infrastructure",
+      "url": "https://kubernetes.io/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:34.441Z",
+      "rank": 53
+    },
+    {
+      "domain": "nodejs.org",
+      "name": "Node.js",
+      "category": "Open Source & Docs",
+      "url": "https://nodejs.org/en",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:45.926Z",
+      "rank": 54
+    },
+    {
+      "domain": "openai.com",
+      "name": "OpenAI",
+      "category": "AI & LLMs",
+      "url": "https://openai.com/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:53.662Z",
+      "rank": 55
+    },
+    {
+      "domain": "patagonia.com",
+      "name": "Patagonia",
+      "category": "E-Commerce & Retail",
+      "url": "https://www.patagonia.com/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:52.165Z",
+      "rank": 56
+    },
+    {
+      "domain": "shopify.com",
+      "name": "Shopify",
+      "category": "E-Commerce & Retail",
+      "url": "https://www.shopify.com/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 3,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:41.198Z",
+      "rank": 57
+    },
+    {
+      "domain": "svelte.dev",
+      "name": "Svelte",
+      "category": "Open Source & Docs",
+      "url": "https://svelte.dev/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:36.340Z",
+      "rank": 58
+    },
+    {
+      "domain": "tailwindcss.com",
+      "name": "Tailwind CSS",
+      "category": "Open Source & Docs",
+      "url": "https://tailwindcss.com/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 2,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:28.247Z",
+      "rank": 59
+    },
+    {
+      "domain": "vitest.dev",
+      "name": "Vitest",
+      "category": "Open Source & Docs",
+      "url": "https://vitest.dev/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:45.866Z",
+      "rank": 60
+    },
+    {
+      "domain": "vuejs.org",
+      "name": "Vue.js",
+      "category": "Open Source & Docs",
+      "url": "https://vuejs.org/",
+      "sFetch": 77,
+      "sRender": 77,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:45.674Z",
+      "rank": 61
+    },
+    {
+      "domain": "dub.co",
+      "name": "Dub",
+      "category": "SaaS & Productivity",
+      "url": "https://dub.co/",
+      "sFetch": 77,
+      "sRender": 87,
+      "blindnessGap": 10,
+      "status": "warning",
+      "ghostCount": 19,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NEXTJS_SUSPENSE_TRAP",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 60,
+        "quotability": 85,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:37.204Z",
+      "rank": 62
+    },
+    {
+      "domain": "nextjs.org",
+      "name": "Next.js",
+      "category": "Open Source & Docs",
+      "url": "https://nextjs.org/",
+      "sFetch": 77,
+      "sRender": 87,
+      "blindnessGap": 10,
+      "status": "warning",
+      "ghostCount": 8,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NEXTJS_SUSPENSE_TRAP",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 60,
+        "quotability": 70,
+        "jsonld": 100,
+        "entityFreshness": 85,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:27.897Z",
+      "rank": 63
+    },
+    {
+      "domain": "react.dev",
+      "name": "React",
+      "category": "Open Source & Docs",
+      "url": "https://react.dev/",
+      "sFetch": 75,
+      "sRender": 75,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:28.038Z",
+      "rank": 64
+    },
+    {
+      "domain": "vite.dev",
+      "name": "Vite",
+      "category": "Open Source & Docs",
+      "url": "https://vite.dev/",
+      "sFetch": 75,
+      "sRender": 75,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 55,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:37.240Z",
+      "rank": 65
+    },
+    {
+      "domain": "zod.dev",
+      "name": "Zod",
+      "category": "Open Source & Docs",
+      "url": "https://zod.dev/",
+      "sFetch": 75,
+      "sRender": 77,
+      "blindnessGap": 2,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NUMERIC_SPECS_OMITTED_IN_SSR",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 93,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:04.558Z",
+      "rank": 66
+    },
+    {
+      "domain": "render.com",
+      "name": "Render",
+      "category": "Cloud & Infrastructure",
+      "url": "https://render.com/",
+      "sFetch": 75,
+      "sRender": 85,
+      "blindnessGap": 10,
+      "status": "warning",
+      "ghostCount": 50,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NEXTJS_SUSPENSE_TRAP",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 60,
+        "quotability": 55,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 90
+      },
+      "auditedAt": "2026-12-18T15:14:13.760Z",
+      "rank": 67
+    },
+    {
+      "domain": "datadoghq.com",
+      "name": "Datadog",
+      "category": "Developer Tools",
+      "url": "https://www.datadoghq.com/",
+      "sFetch": 74,
+      "sRender": 74,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 50,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:14:45.284Z",
+      "rank": 68
+    },
+    {
+      "domain": "rust-lang.org",
+      "name": "Rust",
+      "category": "Open Source & Docs",
+      "url": "https://rust-lang.org/",
+      "sFetch": 74,
+      "sRender": 74,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 50,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:54.249Z",
+      "rank": 69
+    },
+    {
+      "domain": "slack.com",
+      "name": "Slack",
+      "category": "SaaS & Productivity",
+      "url": "https://slack.com/intl/en-in/",
+      "sFetch": 73,
+      "sRender": 77,
+      "blindnessGap": 4,
+      "status": "warning",
+      "ghostCount": 1,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NUMERIC_SPECS_OMITTED_IN_SSR",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 82,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:15:45.374Z",
+      "rank": 70
+    },
+    {
+      "domain": "linear.app",
+      "name": "Linear",
+      "category": "SaaS & Productivity",
+      "url": "https://linear.app/",
+      "sFetch": 72,
+      "sRender": 72,
+      "blindnessGap": 0,
+      "status": "warning",
+      "ghostCount": 0,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 100,
+        "quotability": 35,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:12:31.102Z",
+      "rank": 71
+    },
+    {
+      "domain": "cursor.com",
+      "name": "Cursor",
+      "category": "AI & LLMs",
+      "url": "https://cursor.com/",
+      "sFetch": 69,
+      "sRender": 79,
+      "blindnessGap": 10,
+      "status": "warning",
+      "ghostCount": 6,
+      "hardGatesTriggered": [],
+      "ruleIds": [
+        "NEXTJS_SUSPENSE_TRAP",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "BARE_PRONOUN_FRAGMENTATION",
+        "CONFLICTING_JSON_LD_ENTITIES",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "jsonld-parity",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 60,
+        "quotability": 55,
+        "jsonld": 75,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:27.704Z",
+      "rank": 72
+    },
+    {
+      "domain": "perplexity.ai",
+      "name": "Perplexity",
+      "category": "AI & LLMs",
+      "url": "https://www.perplexity.ai/",
+      "sFetch": 40,
+      "sRender": 77,
+      "blindnessGap": 37,
+      "status": "fail",
+      "ghostCount": 0,
+      "hardGatesTriggered": [
+        "NO_VISIBLE_CONTENT"
+      ],
+      "ruleIds": [
+        "NO_VISIBLE_CONTENT",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "NO_JSON_LD",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "csr-shell",
+        "no-jsonld",
+        "no-wikidata",
+        "no-ncs",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 40,
+        "quotability": 70,
+        "jsonld": 50,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:14.552Z",
+      "rank": 73
+    },
+    {
+      "domain": "cohere.com",
+      "name": "Cohere",
+      "category": "AI & LLMs",
+      "url": "https://cohere.com/",
+      "sFetch": 40,
+      "sRender": 82,
+      "blindnessGap": 42,
+      "status": "fail",
+      "ghostCount": 14,
+      "hardGatesTriggered": [
+        "EMPTY_CSR_SHELL"
+      ],
+      "ruleIds": [
+        "EMPTY_CSR_SHELL",
+        "NEXTJS_SUSPENSE_TRAP",
+        "MISSING_UPPER_THIRD_DIRECT_ANSWER",
+        "HIGH_MARKETING_PUFFERY_NOISE",
+        "MISSING_WIKIDATA_SAMEAS",
+        "MISSING_DATE_MODIFIED",
+        "MISSING_NEGATIVE_CONSTRAINTS",
+        "MISSING_WEBMCP_OR_CONTINUITY_SCRIPT",
+        "MISSING_AGENT_SECTION_MARKERS"
+      ],
+      "failureTags": [
+        "suspense-trap",
+        "csr-shell",
+        "no-wikidata",
+        "no-ncs",
+        "puffery-noise",
+        "no-webmcp"
+      ],
+      "dualDomRendered": true,
+      "renderedVia": "chrome",
+      "pillars": {
+        "robots": 100,
+        "renderParity": 0,
+        "quotability": 50,
+        "jsonld": 100,
+        "entityFreshness": 60,
+        "negativeBoundaries": 70,
+        "continuity": 60
+      },
+      "auditedAt": "2026-12-18T15:13:02.160Z",
+      "rank": 74
+    }
+  ],
+  "skippedDomains": [
+    {
+      "domain": "warbyparker.com",
+      "name": "Warby Parker",
+      "category": "E-Commerce & Retail",
+      "statusCode": 403,
+      "error": "HTTP 403 Forbidden"
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+name: GEO 1000 Weekly Benchmark
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      render:
+        description: 'Run Playwright headless Chromium Dual-DOM rendering'
+        type: boolean
+        default: true
+      limit:
+        description: 'Maximum domains to audit'
+        type: string
+        default: '1000'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: 12.14.0
+  NODE_VERSION: 20
+
+jobs:
+  geo-benchmark:
+    name: Run GEO 1000 Live Domain Benchmark
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build core and CLI engine
+        run: pnpm --filter agentlens... build
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+
+      - name: Execute GEO 1000 Benchmark Runner
+        env:
+          BENCH_RENDER: ${{ inputs.render != false && 'true' || 'false' }}
+          BENCH_LIMIT: ${{ inputs.limit || '1000' }}
+        run: |
+          if [ "$BENCH_RENDER" = "true" ]; then
+            node benchmarks/run-geo-benchmark.mjs --render --concurrency 4 --limit "$BENCH_LIMIT"
+          else
+            node benchmarks/run-geo-benchmark.mjs --concurrency 5 --limit "$BENCH_LIMIT"
+          fi
+
+      - name: Write Benchmark Summary to Step Summary
+        run: cat benchmarks/GEO-LEADERBOARD.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload GEO 1000 Snapshot Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: geo-1000-benchmark-snapshot
+          path: |
+            benchmarks/geo-1000-results.json
+            benchmarks/GEO-LEADERBOARD.md
+            apps/studio/src/data/geo1000Snapshot.json
+          retention-days: 30
