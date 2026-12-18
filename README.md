@@ -9,7 +9,7 @@
 [![Turborepo](https://img.shields.io/badge/monorepo-Turborepo-blue)](https://turbo.build/)
 [![TypeScript Strict](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-12.x-orange.svg)](https://pnpm.io/)
-[![Unit Tests](https://img.shields.io/badge/tests-49%20passed-brightgreen.svg)](https://github.com/Buildingcoolstuff/agentlens/actions)
+[![Unit Tests](https://img.shields.io/badge/tests-108%20passed-brightgreen.svg)](https://github.com/Buildingcoolstuff/agentlens/actions)
 [![MCP Server](https://img.shields.io/badge/MCP-1.6.1-purple.svg)](https://modelcontextprotocol.io)
 [![Good First Issues](https://img.shields.io/github/issues/Buildingcoolstuff/agentlens/%F0%9F%8C%B1%20good%20first%20issue?color=7057ff&label=good%20first%20issues)](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%8C%B1+good+first+issue%22)
 
@@ -17,9 +17,11 @@
 [Architecture](#-monorepo-architecture) •
 [7 Deterministic Pillars](#-the-7-deterministic-pillars) •
 [Quick Start](#-quick-start) •
+[GEO 1000 Leaderboard](#-geo-1000-benchmark-leaderboard) •
 [Comparison Matrix](#-why-agentlens-vs-alternatives) •
 [MCP Server](#-ide-model-context-protocol-mcp-server) •
-[Contributing](#-contributing)
+[Launch Kit](./docs/LAUNCH-KIT.md) •
+[Contributing](#-contributing--community)
 
 </div>
 
@@ -80,7 +82,9 @@ agentlens/
 │   └── mcp/           # @agentlens/mcp - Local stdio Model Context Protocol server for Cursor, Windsurf, Claude Code
 ├── apps/
 │   ├── extension/     # Chrome MV3 Extension (Popup + DevTools Panel + Visual Hydration Blindspot Overlay)
-│   └── studio/        # Interactive Web Studio & Playground (Circular Dials, Dual-DOM Diff, OG Permalinks)
+│   └── studio/        # Interactive Web Studio & GEO 1000 Leaderboard (`/leaderboard`, Circular Dials, OG Cards)
+├── benchmarks/        # GEO 1000 Benchmark Catalog (`domains.json`), Chromium Runner & Ranked Snapshot
+├── docs/              # Public Launch Kit (`LAUNCH-KIT.md`) & Community Guides
 └── examples/
     └── garuda-storefront/ # Testbed site with intentional CSR traps, streaming fallbacks, and puffery
 ```
@@ -209,6 +213,23 @@ Deploy standalone via `createBadgeWorkerHandler()` in `@agentlens/runtime/edge` 
 
 ---
 
+## 🏆 GEO 1000 Benchmark Leaderboard
+
+AgentLens maintains an open-source, reproducible **GEO 1000 Benchmark Index** ([benchmarks/GEO-LEADERBOARD.md](./benchmarks/GEO-LEADERBOARD.md)) auditing public software, AI, cloud, e-commerce, and open-source domains with raw SSR HTTP vs. headless Chromium Dual-DOM parity:
+
+```bash
+# Run the live Dual-DOM benchmark runner across benchmarks/domains.json
+pnpm --filter agentlens... build
+node benchmarks/run-geo-benchmark.mjs --render --concurrency 4
+```
+
+- **Studio Interactive View**: Explore live rankings, filter by failure mode (`Suspense Traps`, `Missing JSON-LD`, `Missing Wikidata`, `Marketing Puffery`), and launch 1-click live audits at `/leaderboard` or query `/api/leaderboard`.
+- **Weekly Refresh**: Automated GitHub Workflow ([geo-benchmark.yml](./.github/workflows/geo-benchmark.yml)) re-audits the domain catalog every Monday and uploads JSON + Markdown snapshots.
+- **Launch Distribution Kit**: Show HN copy, benchmark data cards, Reddit Next.js deep-dive, and social threads are ready in [docs/LAUNCH-KIT.md](./docs/LAUNCH-KIT.md).
+- **Add Your Domain**: Submit a 1-line PR appending your domain to [benchmarks/domains.json](./benchmarks/domains.json) to join the next weekly sweep toward 1,000 indexed sites.
+
+---
+
 ## 🔌 IDE Model Context Protocol (MCP) Server
 
 Connect AgentLens directly to **Cursor**, **Windsurf**, or **Claude Code**:
@@ -265,11 +286,12 @@ pnpm check-types
 
 ## 🤝 Contributing & Community
 
-AgentLens is built by and for the developer community. Whether you are fixing a typo, polishing a CLI help screen, or extending our core deterministic analyzers, every contribution makes the agentic web more reliable.
+AgentLens is built by and for the developer community. Whether you are fixing a typo, adding a domain to [benchmarks/domains.json](./benchmarks/domains.json), polishing a CLI help screen, or extending our core deterministic analyzers, every contribution makes the agentic web more reliable.
 
 - 📖 **New here?** Read our [Contributing Guide](./CONTRIBUTING.md) and [Code of Conduct](./CODE_OF_CONDUCT.md).
-- 🌱 **Looking for an approachable issue?** Explore our [Good First Issues](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%8C%B1+good+first+issue%22) and [Beginner-Friendly Issues](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%8E%AF+beginner-friendly%22).
-- 🚀 **Seeking high-impact work?** Check out [Bounty-Ready Milestones](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%9A%80+bounty-ready%22) and [Help Wanted](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%A4%9D+help+wanted%22).
+- 🌱 **Good First Issues (Hacktoberfest Friendly):** Explore approachable starter tasks labeled [`🌱 good first issue`](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%8C%B1+good+first+issue%22) and [`🎯 beginner-friendly`](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%8E%AF+beginner-friendly%22).
+- 🚀 **Bounty-Ready Milestones:** Tackle high-impact architecture tracks under [`🚀 bounty-ready`](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%9A%80+bounty-ready%22) and [`🤝 help wanted`](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%A4%9D+help+wanted%22).
+- 👥 **Maintainers & Contributors:** Created by [Adnan9-63](https://github.com/Adnan9-63) — view all [GitHub Contributors](https://github.com/Buildingcoolstuff/agentlens/graphs/contributors).
 
 Each issue comes with clear file pointers, reproduction steps, and mentoring tips to get your pull request reviewed and merged fast.
 

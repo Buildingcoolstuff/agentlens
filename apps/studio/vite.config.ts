@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { handleAuditApiRequest } from './functions/api/audit.js';
 import { handleBadgeApiRequest } from './functions/api/badge.js';
+import { handleLeaderboardApiRequest } from './functions/api/leaderboard.js';
 import { handleOgApiRequest } from './functions/api/og.js';
 
 const MAX_DEV_POST_BYTES = 2 * 1024 * 1024;
@@ -19,6 +20,7 @@ function studioDevApiPlugin(): Plugin {
             pathname === '/api/audit' ||
             pathname === '/api/og' ||
             pathname === '/api/badge' ||
+            pathname === '/api/leaderboard' ||
             pathname === '/score';
 
           if (!isApiRoute) {
@@ -60,6 +62,8 @@ function studioDevApiPlugin(): Plugin {
               webRes = handleOgApiRequest(webReq);
             } else if (pathname === '/api/badge' || pathname === '/score') {
               webRes = await handleBadgeApiRequest(webReq);
+            } else if (pathname === '/api/leaderboard') {
+              webRes = handleLeaderboardApiRequest(webReq);
             } else {
               webRes = await handleAuditApiRequest(webReq);
             }

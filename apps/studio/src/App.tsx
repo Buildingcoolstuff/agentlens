@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   Terminal,
+  Trophy,
 } from 'lucide-react';
 import {
   buildPermalinkPath,
@@ -21,14 +22,21 @@ import {
   type StudioAuditPayload,
   type StudioPreset,
 } from './engine/studioAudit.js';
+import { isLeaderboardPathname } from './engine/leaderboard.js';
 import { ScoreDial } from './components/ScoreDial.js';
 import { DualDomDiffView } from './components/DualDomDiffView.js';
 import { ArtifactGeneratorPanel } from './components/ArtifactGeneratorPanel.js';
 import { BadgeEmbedModal } from './components/BadgeEmbedModal.js';
 import { ShareCardModal } from './components/ShareCardModal.js';
+import { GeoLeaderboardView } from './components/GeoLeaderboardView.js';
 
 export const App: React.FC = () => {
   const initialPreset = STUDIO_PRESETS[0]!;
+  const [activeView, setActiveView] = useState<'auditor' | 'leaderboard'>(() =>
+    typeof window !== 'undefined' && isLeaderboardPathname(window.location.pathname)
+      ? 'leaderboard'
+      : 'auditor'
+  );
   const [urlInput, setUrlInput] = useState<string>(initialPreset.targetUrl);
   const [audit, setAudit] = useState<StudioAuditPayload>(() =>
     runStudioAudit({
@@ -124,6 +132,11 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncFromPath = () => {
+      if (isLeaderboardPathname(window.location.pathname)) {
+        setActiveView('leaderboard');
+        return;
+      }
+      setActiveView('auditor');
       const permalinkTarget = parsePermalinkTarget(window.location.pathname);
       if (permalinkTarget) {
         setUrlInput(permalinkTarget);
@@ -137,6 +150,26 @@ export const App: React.FC = () => {
       activeRequestRef.current?.controller.abort();
     };
   }, []);
+
+  const openLeaderboardView = () => {
+    setActiveView('leaderboard');
+    if (typeof window !== 'undefined' && !isLeaderboardPathname(window.location.pathname)) {
+      window.history.pushState(null, '', '/leaderboard');
+    }
+  };
+
+  const openAuditorView = () => {
+    setActiveView('auditor');
+    if (typeof window !== 'undefined' && isLeaderboardPathname(window.location.pathname)) {
+      window.history.pushState(null, '', '/');
+    }
+  };
+
+  const handleInspectFromLeaderboard = (url: string) => {
+    setActiveView('auditor');
+    setUrlInput(url);
+    void executeLiveUrlAudit(url, true);
+  };
 
   const handleLoadPreset = (preset: StudioPreset) => {
     requestSeqRef.current += 1;
@@ -210,7 +243,36 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-end">
+            <nav
+              aria-label="Studio Navigation"
+              className="inline-flex items-center p-0.5 rounded-xl bg-slate-900 border border-slate-800"
+            >
+              <button
+                type="button"
+                onClick={openAuditorView}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                  activeView === 'auditor'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                URL Auditor
+              </button>
+              <button
+                type="button"
+                onClick={openLeaderboardView}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition ${
+                  activeView === 'leaderboard'
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                GEO 1000 Index
+              </button>
+            </nav>
+
             <button
               type="button"
               onClick={() => setBadgeOpen(true)}
@@ -244,6 +306,10 @@ export const App: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {activeView === 'leaderboard' ? (
+          <GeoLeaderboardView onInspectDomain={handleInspectFromLeaderboard} />
+        ) : (
+          <>
         {/* Hero Input + Presets */}
         <section className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
@@ -439,6 +505,8 @@ export const App: React.FC = () => {
 
         {/* 1-Click Artifact Exporter */}
         <ArtifactGeneratorPanel artifacts={audit.artifacts} />
+          </>
+        )}
       </main>
 
       {/* Footer */}

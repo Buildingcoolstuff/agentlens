@@ -17,7 +17,13 @@ import {
 } from '../src/engine/studioAudit.js';
 import { handleAuditApiRequest } from '../functions/api/audit.js';
 import { handleBadgeApiRequest } from '../functions/api/badge.js';
+import { handleLeaderboardApiRequest } from '../functions/api/leaderboard.js';
 import { handleOgApiRequest } from '../functions/api/og.js';
+import {
+  filterAndSortLeaderboard,
+  getGeoBenchmarkSnapshot,
+  isLeaderboardPathname,
+} from '../src/engine/leaderboard.js';
 import App from '../src/App.js';
 
 describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () => {
@@ -271,5 +277,60 @@ describe('@agentlens/studio — Web Studio & GEO Audit Engine (Issue #33)', () =
     expect(ogEmpty.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
     expect(ogEmpty.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(await ogEmpty.text()).toContain('agentlens.dev');
+  });
+
+  it('serves /api/leaderboard with filtering/sorting and renders Studio GEO 1000 Index UI (Issue #42)', async () => {
+    expect(isLeaderboardPathname('/leaderboard')).toBe(true);
+    expect(isLeaderboardPathname('/leaderboard/')).toBe(true);
+    expect(isLeaderboardPathname('/audit/stripe.com')).toBe(false);
+
+    const snapshot = getGeoBenchmarkSnapshot();
+    expect(snapshot.stats.auditedCount).toBeGreaterThanOrEqual(50);
+
+    const filteredByGap = filterAndSortLeaderboard(snapshot.entries, {
+      failureTag: 'suspense-trap',
+      sortBy: 'blindnessGap',
+    });
+    expect(filteredByGap.length).toBeGreaterThan(0);
+    expect(filteredByGap[0]!.blindnessGap).toBeGreaterThan(0);
+
+    const apiRes = handleLeaderboardApiRequest(
+      new Request('https://studio.agentlens.dev/api/leaderboard?q=stripe&limit=5')
+    );
+    expect(apiRes.status).toBe(200);
+    expect(apiRes.headers.get('Content-Type')).toContain('application/json');
+    const apiJson = (await apiRes.json()) as {
+      totalMatched: number;
+      entries: Array<{ domain: string }>;
+    };
+    expect(apiJson.totalMatched).toBe(1);
+    expect(apiJson.entries[0]?.domain).toBe('stripe.com');
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(React.createElement(App));
+    });
+
+    const leaderboardTab = Array.from(container.querySelectorAll('button')).find((btn) =>
+      btn.textContent?.includes('GEO 1000 Index')
+    );
+    expect(leaderboardTab).toBeDefined();
+
+    act(() => {
+      leaderboardTab?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    expect(container.querySelector('[data-testid="geo-leaderboard-view"]')).not.toBeNull();
+    expect(container.textContent).toContain('GEO 1000 Global Benchmark Index');
+    expect(container.textContent).toContain('stripe.com');
+    expect(container.textContent).toContain('Live Audit');
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
   });
 });
