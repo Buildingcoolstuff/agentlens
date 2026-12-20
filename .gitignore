@@ -33,6 +33,7 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+!.vscode/agentlens.code-snippets
 .idea
 *.suo
 *.ntvs*

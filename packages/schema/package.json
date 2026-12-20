@@ -1,7 +1,19 @@
 {
   "name": "@agentlens/schema",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Zod schemas and TypeScript types for facts.config.json, NCS v1, and AgentLens audit reports.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/schema"
+  },
+  "keywords": ["agentlens", "geo", "json-schema", "zod", "llms-txt", "ncs"],
+  "files": ["dist", "schemas"],
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

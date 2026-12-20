@@ -10,3 +10,5 @@ export * from './batch.js';
 export * from './commands/init.js';
 export * from './commands/compile.js';
 export * from './commands/audit.js';
+export * from './commands/exportSchema.js';
+export * from './commands/dev.js';

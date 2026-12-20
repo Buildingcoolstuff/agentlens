@@ -1,7 +1,19 @@
 {
   "name": "@agentlens/core",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Pure deterministic scoring, DOM diffing, RFC 9309 robots parser, and NCS guard for AgentLens.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/core"
+  },
+  "keywords": ["agentlens", "geo", "seo", "ai-search", "robots-txt", "json-ld"],
+  "files": ["dist"],
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

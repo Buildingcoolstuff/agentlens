@@ -1,0 +1,8 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": ["facts.config.json", ".agentlens/facts.config.json", "**/facts.config.json"],
+      "url": "./packages/schema/schemas/facts.config.v1.json"
+    }
+  ]
+}

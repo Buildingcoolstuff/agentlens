@@ -1,7 +1,19 @@
 {
   "name": "@agentlens/next",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Next.js build-time plugin for AgentLens: validates facts.config.json, enforces NCS reviewBy boundaries, compiles public/llms.txt & brand-facts.json, and checks RAG pronoun clarity.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/next"
+  },
+  "keywords": ["agentlens", "nextjs", "geo", "llms-txt", "turbopack"],
+  "files": ["dist"],
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

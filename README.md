@@ -9,7 +9,7 @@
 [![Turborepo](https://img.shields.io/badge/monorepo-Turborepo-blue)](https://turbo.build/)
 [![TypeScript Strict](https://img.shields.io/badge/TypeScript-5.7%20Strict-3178c6.svg)](https://www.typescriptlang.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-12.x-orange.svg)](https://pnpm.io/)
-[![Unit Tests](https://img.shields.io/badge/tests-108%20passed-brightgreen.svg)](https://github.com/Buildingcoolstuff/agentlens/actions)
+[![Unit Tests](https://img.shields.io/badge/tests-119%20passed-brightgreen.svg)](https://github.com/Buildingcoolstuff/agentlens/actions)
 [![MCP Server](https://img.shields.io/badge/MCP-1.6.1-purple.svg)](https://modelcontextprotocol.io)
 [![Good First Issues](https://img.shields.io/github/issues/Buildingcoolstuff/agentlens/%F0%9F%8C%B1%20good%20first%20issue?color=7057ff&label=good%20first%20issues)](https://github.com/Buildingcoolstuff/agentlens/issues?q=is%3Aissue+is%3Aopen+label%3A%22%F0%9F%8C%B1+good+first+issue%22)
 
@@ -78,7 +78,7 @@ agentlens/
 │   ├── runtime/       # @agentlens/runtime - < 5KB Zero-CLS AI Continuity Bar & WebMCP bridge
 │   ├── next/          # @agentlens/next - Next.js Webpack & Turbopack build-time plugin
 │   ├── vite/          # @agentlens/vite - Vite/Rollup plugin (Astro, Nuxt, SvelteKit, SPAs)
-│   ├── cli/           # agentlens - CLI compiler (`npx agentlens init | audit | compile | sarif`) + Wikidata resolver
+│   ├── cli/           # agentlens - CLI (`npx agentlens init | audit | compile | dev | export-schema | sarif`) + Wikidata resolver
 │   └── mcp/           # @agentlens/mcp - Local stdio Model Context Protocol server for Cursor, Windsurf, Claude Code
 ├── apps/
 │   ├── extension/     # Chrome MV3 Extension (Popup + DevTools Panel + Visual Hydration Blindspot Overlay)
@@ -183,6 +183,17 @@ npx agentlens audit --sitemap https://yourwebsite.com/sitemap.xml --limit 50 --c
 npx agentlens audit --sitemap https://yourwebsite.com/sitemap.xml --format json,md,sarif --output ./reports
 ```
 
+### 3c. Live Local Dev Proxy & JSON Schema / OpenAPI Export (`dev`, `export-schema`)
+Get instant per-request GEO diagnostics during local development and export Draft 2020-12 / OpenAPI 3.1 contracts (paired with `.vscode/agentlens.code-snippets` and [packages/schema/schemas/facts.config.v1.json](./packages/schema/schemas/facts.config.v1.json)):
+```bash
+# Proxy local Next.js / Vite dev server and re-audit automatically on file edits
+npx agentlens dev --proxy http://localhost:3000 --port 4000 --watch
+
+# Export Draft 2020-12 JSON Schema (ncs or facts) or OpenAPI 3.1 spec
+npx agentlens export-schema --format json-schema --target facts --out ./facts.schema.json
+npx agentlens export-schema --format openapi --out ./agentlens-ncs-openapi.json
+```
+
 ### 4. Dynamic Edge Middleware & Telemetry-Free Analytics (`@agentlens/runtime`)
 Stream dynamic `/llms.txt`, `/llms-full.txt`, and AI crawler Markdown negotiation at the edge (**Cloudflare Workers**, **Vercel Edge**, **Next.js App Router**), plus track AI search arrivals cleanly without cookies or backend tracking:
 ```ts
@@ -245,11 +256,13 @@ Connect AgentLens directly to **Cursor**, **Windsurf**, or **Claude Code**:
 }
 ```
 
-### Available MCP Tools:
+### Available MCP Tools & Prompts:
 - `audit_url_or_html`: Computes $S_{\text{fetch}}$, $S_{\text{render}}$, and actionable deductions.
 - `extract_ghost_csr_elements`: Pinpoints Next.js streaming traps and prices hidden in client JS.
 - `compile_brand_facts`: Validates and compiles `facts.config.json`.
 - `verify_claim_against_ncs`: Deterministically checks claims (`supported` | `contradicted` | `unknown`) against explicit boundaries.
+- `generate_ssr_refactor_plan`: Generates framework-specific SSR hoisting plans (`nextjs`, `vite`, `astro`, `html`) from Dual-DOM HTML diffs.
+- **MCP Prompts**: `audit_page_geo` and `fix_ssr_ghost_elements` guide Cursor, Windsurf, and Claude Code through deterministic GEO remediation.
 
 ---
 

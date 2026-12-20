@@ -1,8 +1,20 @@
 {
   "name": "@agentlens/vite",
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "Vite/Rollup build plugin for AgentLens supporting Vite SPAs, Astro, Nuxt, and SvelteKit.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/vite"
+  },
+  "keywords": ["agentlens", "vite", "astro", "nuxt", "sveltekit", "llms-txt"],
+  "files": ["dist"],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

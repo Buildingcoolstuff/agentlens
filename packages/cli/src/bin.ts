@@ -4,6 +4,8 @@ import { getAsciiBanner } from './banner.js';
 import { initCommand, type InitCommandOptions } from './commands/init.js';
 import { compileCommand } from './commands/compile.js';
 import { auditCommand, type AuditCommandOptions } from './commands/audit.js';
+import { devCommand, type DevProxyOptions } from './commands/dev.js';
+import { exportSchemaCommand, type ExportSchemaCommandOptions } from './commands/exportSchema.js';
 
 const program = new Command();
 
@@ -61,6 +63,46 @@ program
   .description('Run audit and output SARIF v2.1.0 file directly')
   .action(async (url: string) => {
     await auditCommand(url, { sarif: true, badge: false });
+  });
+
+program
+  .command('export-schema')
+  .description('Export AgentLens JSON Schema (Draft 2020-12) or OpenAPI 3.1 specification for NCS or facts.config.json')
+  .option('--format <format>', 'Output schema format: json-schema | openapi (default: json-schema)', 'json-schema')
+  .option('--target <target>', 'Schema target when format=json-schema: ncs | facts (default: ncs)', 'ncs')
+  .option('--config <path>', 'Optional path to facts.config.json for contextual examples')
+  .option('--out <file>', 'Write generated schema to file instead of stdout')
+  .action(async (opts: ExportSchemaCommandOptions) => {
+    await exportSchemaCommand(opts);
+  });
+
+program
+  .command('dev [target]')
+  .description('Start a live local GEO development reverse proxy with file watching and instant re-audits')
+  .option('--proxy <url>', 'Upstream local dev server URL to proxy (e.g. http://localhost:3000)')
+  .option('--port <number>', 'Port for the AgentLens proxy server (default: 4000)', '4000')
+  .option('--watch', 'Watch local project files and trigger live re-audits on change', true)
+  .option('--no-watch', 'Disable file system watcher')
+  .option('--path <dir>', 'Workspace directory to watch (default: current directory)', '.')
+  .option('--render', 'Capture hydrated DOM via headless browser on each proxied HTML audit', false)
+  .action(async (target: string | undefined, opts: Partial<DevProxyOptions>) => {
+    const proxyTarget = opts.proxy ?? target;
+    if (!proxyTarget) {
+      throw new Error('Missing upstream dev server URL. Usage: agentlens dev --proxy http://localhost:3000');
+    }
+    const handle = await devCommand({
+      proxy: proxyTarget,
+      port: opts.port,
+      watch: opts.watch,
+      path: opts.path,
+      render: opts.render,
+    });
+    const shutdown = async () => {
+      await handle.close();
+      process.exit(0);
+    };
+    process.once('SIGINT', () => void shutdown());
+    process.once('SIGTERM', () => void shutdown());
   });
 
 void program.parseAsync(process.argv).catch((err) => {

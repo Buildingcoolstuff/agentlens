@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentlens.dev/schema/ncs.v1.json",
+  "title": "AgentLens Negative Constraint Schema (ncs:v1)",
+  "description": "Deterministic anti-hallucination boundary schema declaring explicit non-capabilities, review expiry dates, and closed-world sets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "constraints"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "ncs:v1",
+      "type": "string",
+      "default": "ncs:v1"
+    },
+    "constraints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/NcsConstraint"
+      }
+    },
+    "closedWorld": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/NcsClosedWorld"
+      }
+    }
+  },
+  "$defs": {
+    "NcsModality": {
+      "type": "string",
+      "enum": [
+        "cannot",
+        "does-not",
+        "will-not",
+        "not-for",
+        "not-available",
+        "not-compatible",
+        "not-affiliated",
+        "discontinued"
+      ],
+      "description": "Machine-parseable negative capability modality."
+    },
+    "NcsConstraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "capability",
+        "value",
+        "modality",
+        "statement",
+        "asOf",
+        "reviewBy",
+        "evidence",
+        "aliases"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique constraint identifier (e.g. nc-waterproof)."
+        },
+        "capability": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Canonical capability key (e.g. waterproof)."
+        },
+        "value": {
+          "const": false,
+          "type": "boolean",
+          "description": "Negative constraints must explicitly assert false."
+        },
+        "modality": {
+          "$ref": "#/$defs/NcsModality"
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 10,
+          "description": "Polarity-first or subject-first sentence stating what the product cannot do."
+        },
+        "scope": {
+          "type": "string",
+          "description": "Optional applicability scope or product line filter."
+        },
+        "asOf": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Verification date (YYYY-MM-DD)."
+        },
+        "reviewBy": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Required review expiration date (YYYY-MM-DD). Expired entries fail CI gates."
+        },
+        "evidence": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://",
+          "description": "Authoritative http(s) documentation URL backing this boundary."
+        },
+        "aliases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Synonyms and search phrasings watched by AgentLens guards."
+        }
+      }
+    },
+    "NcsClosedWorld": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "class",
+        "exhaustive",
+        "members",
+        "asOf"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Closed-world category label."
+        },
+        "exhaustive": {
+          "const": true,
+          "type": "boolean",
+          "description": "Exhaustive closed-world declarations must set exhaustive to true."
+        },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "asOf": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        }
+      }
+    }
+  }
+}
