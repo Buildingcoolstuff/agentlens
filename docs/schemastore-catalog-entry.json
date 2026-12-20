@@ -1,0 +1,9 @@
+{
+  "name": "agentlens facts.config.json",
+  "description": "AgentLens canonical facts, offerings, and Negative Constraint Schema (ncs:v1) configuration.",
+  "fileMatch": [
+    "facts.config.json",
+    ".agentlens/facts.config.json"
+  ],
+  "url": "https://agentlens.dev/schema/facts.config.v1.json"
+}

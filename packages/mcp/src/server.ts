@@ -1,16 +1,20 @@
 /**
  * AgentLens Local Model Context Protocol (MCP) Server (server.ts)
  *
- * Exposes deterministic GEO tools over stdio for Cursor, Windsurf, Claude Code:
+ * Exposes deterministic GEO tools and prompts over stdio for Cursor, Windsurf, Claude Code:
  *  - audit_url_or_html
  *  - extract_ghost_csr_elements
  *  - compile_brand_facts
  *  - verify_claim_against_ncs
+ *  - generate_ssr_refactor_plan
+ *  - Prompts: audit_page_geo, fix_ssr_ghost_elements
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import {
@@ -29,6 +33,11 @@ import type { FactsConfig } from '@agentlens/schema';
 import { FactsConfigSchema, NegativeConstraintSchemaV1 } from '@agentlens/schema';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  MCP_PROMPTS,
+  generateSsrRefactorPlan,
+  getPromptDefinitionResult,
+} from './prompts.js';
 
 export function createMcpServer(): Server {
   const server = new Server(
@@ -39,6 +48,7 @@ export function createMcpServer(): Server {
     {
       capabilities: {
         tools: {},
+        prompts: {},
       },
     }
   );
@@ -100,8 +110,45 @@ export function createMcpServer(): Server {
             required: ['claim'],
           },
         },
+        {
+          name: 'generate_ssr_refactor_plan',
+          description:
+            'Analyzes raw initial HTML vs. browser-hydrated HTML (Dual-DOM) and generates a deterministic SSR hoisting & JSON-LD injection refactoring plan to eliminate Ghost Elements.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              rawHtml: { type: 'string', description: 'Raw HTML received by non-rendering AI crawlers' },
+              hydratedHtml: { type: 'string', description: 'Full browser-hydrated HTML for Dual-DOM diffing' },
+              url: { type: 'string', description: 'Optional canonical URL for context' },
+              framework: {
+                type: 'string',
+                enum: ['nextjs', 'vite', 'astro', 'html'],
+                description: 'Target framework for generated SSR hoisting snippet (default: nextjs)',
+              },
+            },
+            required: ['rawHtml', 'hydratedHtml'],
+          },
+        },
       ],
     };
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, async () => {
+    return {
+      prompts: MCP_PROMPTS,
+    };
+  });
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    const promptName = request.params.name;
+    const rawArgs = request.params.arguments ?? {};
+    const stringArgs: Record<string, string> = {};
+    for (const [k, v] of Object.entries(rawArgs)) {
+      if (typeof v === 'string') {
+        stringArgs[k] = v;
+      }
+    }
+    return getPromptDefinitionResult(promptName, stringArgs);
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -269,6 +316,30 @@ export function createMcpServer(): Server {
             {
               type: 'text',
               text: JSON.stringify(verification, null, 2),
+            },
+          ],
+        };
+      }
+
+      if (name === 'generate_ssr_refactor_plan') {
+        const rawHtml = String(args?.['rawHtml'] || '');
+        const hydratedHtml = String(args?.['hydratedHtml'] || '');
+        if (!rawHtml.trim() || !hydratedHtml.trim()) {
+          throw new Error('Both "rawHtml" and "hydratedHtml" are required for generate_ssr_refactor_plan.');
+        }
+
+        const plan = generateSsrRefactorPlan({
+          rawHtml,
+          hydratedHtml,
+          url: args?.['url'] ? String(args['url']) : undefined,
+          framework: args?.['framework'] ? String(args['framework']) : undefined,
+        });
+
+        return {
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(plan, null, 2),
             },
           ],
         };

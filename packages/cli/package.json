@@ -1,7 +1,19 @@
 {
   "name": "agentlens",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "The Open-Source Agentic Web & GEO Engine — Audit in the Browser, Compile in the Build, Orient at the Edge.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/cli"
+  },
+  "keywords": ["agentlens", "geo", "cli", "sarif", "playwright", "llms-txt"],
+  "files": ["dist"],
   "bin": {
     "agentlens": "./dist/bin.js"
   },

@@ -1,7 +1,19 @@
 {
   "name": "@agentlens/mcp",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Local stdio Model Context Protocol (MCP) server for Cursor, Windsurf, and Claude Code.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/mcp"
+  },
+  "keywords": ["agentlens", "mcp", "cursor", "claude-code", "geo"],
+  "files": ["dist"],
   "bin": {
     "agentlens-mcp": "./dist/bin.js"
   },

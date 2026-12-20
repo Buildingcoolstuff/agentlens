@@ -1,7 +1,19 @@
 {
   "name": "@agentlens/runtime",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Zero-CLS AI Continuity Bar, telemetry-free arrival hooks, WebMCP bridge, and Edge /llms.txt middleware.",
+  "homepage": "https://github.com/Buildingcoolstuff/agentlens#readme",
+  "bugs": {
+    "url": "https://github.com/Buildingcoolstuff/agentlens/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Buildingcoolstuff/agentlens.git",
+    "directory": "packages/runtime"
+  },
+  "keywords": ["agentlens", "webmcp", "llms-txt", "edge-middleware", "cloudflare-workers"],
+  "files": ["dist"],
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",

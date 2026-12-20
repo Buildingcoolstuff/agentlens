@@ -4,6 +4,7 @@ export * from './offerings.js';
 export * from './ncs.js';
 export * from './config.js';
 export * from './report.js';
+export * from './jsonSchema.js';
 
 import type { NcsConstraint } from './ncs.js';
 import { isValidIsoCalendarDate, startsWithBarePronoun } from './utils.js';
