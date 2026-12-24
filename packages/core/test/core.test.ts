@@ -283,8 +283,8 @@ describe('Full 7-Pillar Deterministic Scorer', () => {
 
     expect(report.sFetch).toBeGreaterThan(60);
     expect(report.sRender).toBeGreaterThan(60);
-    expect(report.pillars.robots.score).toBe(100);
-    expect(report.pillars.renderParity.score).toBe(100);
+    expect(report.pillars.robots?.score).toBe(100);
+    expect(report.pillars.renderParity?.score).toBe(100);
     expect(report.deductions.length).toBeGreaterThanOrEqual(0);
   });
 
@@ -300,7 +300,7 @@ Allow: /
       rawHtml: '<main><h1>Products</h1></main>',
       robotsTxt,
     });
-    expect(reportBlocked.pillars.robots.deductions.length).toBeGreaterThan(0);
+    expect(reportBlocked.pillars.robots?.deductions.length).toBeGreaterThan(0);
 
     // URL without query parameter should be Allowed
     const reportAllowed = auditAndScore({
@@ -308,7 +308,7 @@ Allow: /
       rawHtml: '<main><h1>Products</h1></main>',
       robotsTxt,
     });
-    expect(reportAllowed.pillars.robots.deductions.length).toBe(0);
+    expect(reportAllowed.pillars.robots?.deductions.length).toBe(0);
   });
 });
 
@@ -512,7 +512,7 @@ describe('Red-Team Security & Edge-Case Hardening (@agentlens/core)', () => {
       </script>
     </head><body><h1>Starter</h1><p>Starter Free tier costs $0 USD forever.</p></body></html>`;
 
-    const jsonld = auditJsonLd(htmlWithZeroPriceAndProto, 'Starter Free tier costs $0 USD forever.');
+    const jsonld = auditJsonLd(htmlWithZeroPriceAndProto);
     expect(jsonld.hasJsonLd).toBe(true);
     expect(jsonld.nodes.find((n) => n.type === 'Product')?.price).toBe(0);
     expect(jsonld.nodes.some((n) => n.type === 'constructor')).toBe(true);
@@ -530,6 +530,7 @@ describe('Red-Team Security & Edge-Case Hardening (@agentlens/core)', () => {
           statement: 'No. AgentLens cannot work offline without network connectivity.',
           asOf: '2026-10-01',
           reviewBy: '2027-12-31',
+          evidence: 'https://agentlens.dev/docs/offline',
           aliases: ['work offline'],
         },
         {
@@ -540,6 +541,7 @@ describe('Red-Team Security & Edge-Case Hardening (@agentlens/core)', () => {
           statement: 'No. AgentLens does not require external GPU clusters.',
           asOf: '2026-10-01',
           reviewBy: '2027-12-31',
+          evidence: 'https://agentlens.dev/docs/compute',
           aliases: ['gpu cluster'],
         },
       ],

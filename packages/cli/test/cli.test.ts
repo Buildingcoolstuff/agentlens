@@ -116,6 +116,10 @@ describe('agentlens CLI — Compiler Engine', () => {
           asOf: '2026-10-01',
           quotableSummary:
             'Test Widget Pro is an ultra-reliable automated environmental sensor engineered with triple-redundant calibration, Bluetooth Low Energy connectivity, and a precision milled titanium enclosure weighing forty-two grams for laboratory testing and field deployment.',
+          specs: {
+            weightGrams: 42,
+            connectivity: 'Bluetooth Low Energy',
+          },
         },
       ],
       ncs: {

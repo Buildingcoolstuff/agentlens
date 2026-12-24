@@ -92,6 +92,10 @@ describe('@agentlens/next — Next.js Build-Time Plugin (Issue #36)', () => {
         defaultConfig: { reactStrictMode: true },
       });
 
+      if (typeof resolved === 'function') {
+        throw new Error('Expected resolved NextConfig object, received NextConfigFactory');
+      }
+
       expect(resolved.reactStrictMode).toBe(true);
       expect(typeof resolved.webpack).toBe('function');
       expect(fs.existsSync(path.join(tmpDir, 'public', 'llms.txt'))).toBe(true);

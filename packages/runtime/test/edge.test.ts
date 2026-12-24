@@ -350,3 +350,170 @@ describe('createBadgeWorkerHandler (Issue #37)', () => {
     });
   });
 });
+
+describe('@agentlens/runtime/edge — Custom Paths, Negotiation Controls & Badge Edge Cases', () => {
+  const customPathsConfig = {
+    version: '1.0' as const,
+    entity: {
+      id: 'https://edge-custom.example/#org',
+      name: 'EdgeCustom',
+      legalName: 'EdgeCustom Systems Inc.',
+      url: 'https://edge-custom.example',
+      logo: 'https://edge-custom.example/logo.png',
+      foundingDate: '2025',
+      countryOfOrigin: 'US',
+      sameAs: ['https://www.wikidata.org/entity/Q105638'],
+    },
+    offerings: [
+      {
+        id: 'edge-sdk',
+        name: 'Edge SDK',
+        category: 'Developer Tools',
+        price: 0,
+        priceCurrency: 'USD',
+        availability: 'InStock' as const,
+        asOf: '2026-10-01',
+        quotableSummary:
+          'Edge SDK executes zero-dependency request negotiation cleanly inside edge workers.',
+        specs: { runtime: 'Web Standards' },
+      },
+    ],
+    ncs: {
+      schemaVersion: 'ncs:v1' as const,
+      constraints: [
+        {
+          id: 'nc-node',
+          capability: 'nodejs-builtins',
+          value: false as const,
+          modality: 'does-not' as const,
+          statement: 'No. Edge SDK does not require Node.js built-in modules.',
+          asOf: '2026-10-01',
+          reviewBy: '2027-12-31',
+          evidence: 'https://edge-custom.example/docs',
+          aliases: ['node fs', 'node crypto'],
+        },
+      ],
+      closedWorld: [],
+    },
+    site: {
+      canonicalDomain: 'https://edge-custom.example',
+      defaultLocale: 'en-US',
+      robotsMode: 'permissive' as const,
+    },
+  };
+
+  it('supports custom path overrides and leaves unconfigured routes untouched', async () => {
+    const middleware = createAgentLensEdgeMiddleware({
+      config: customPathsConfig,
+      timestamp: '2026-10-01T00:00:00.000Z',
+      paths: {
+        llmsTxt: '/ai/llms.txt',
+        llmsFullTxt: '/ai/llms-full.txt',
+        brandFacts: '/ai/brand-facts.json',
+      },
+    });
+
+    const customLlms = await middleware(new Request('https://edge-custom.example/ai/llms.txt'));
+    expect(customLlms?.status).toBe(200);
+    expect(await customLlms?.text()).toContain('# EdgeCustom');
+
+    const customFull = await middleware(new Request('https://edge-custom.example/ai/llms-full.txt'));
+    expect(customFull?.status).toBe(200);
+    expect(await customFull?.text()).toContain('Canonical JSON-LD Graph');
+
+    const customFacts = await middleware(new Request('https://edge-custom.example/ai/brand-facts.json'));
+    expect(customFacts?.status).toBe(200);
+    expect(customFacts?.headers.get('Content-Type')).toContain('application/json');
+
+    // Overridden default paths pass through when user browser requests them
+    const defaultLlms = await middleware(
+      new Request('https://edge-custom.example/llms.txt', {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+      })
+    );
+    expect(defaultLlms).toBeNull();
+  });
+
+  it('passes through non-GET/HEAD methods and honors negotiation toggles and null page resolvers', async () => {
+    const middleware = createAgentLensEdgeMiddleware({
+      config: customPathsConfig,
+      negotiateOnAiBot: false,
+      negotiateOnAcceptMarkdown: false,
+      resolvePageMarkdown: (ctx) =>
+        ctx.pathname === '/skip-me' ? null : `# Custom markdown for ${ctx.pathname}\n`,
+    });
+
+    const postReq = await middleware(
+      new Request('https://edge-custom.example/llms.txt', { method: 'POST' })
+    );
+    expect(postReq).toBeNull();
+
+    const headLlms = await middleware(
+      new Request('https://edge-custom.example/llms.txt', { method: 'HEAD' })
+    );
+    expect(headLlms?.status).toBe(200);
+    expect(await headLlms?.text()).toBe('');
+
+    const botPage = await middleware(
+      new Request('https://edge-custom.example/docs', {
+        headers: { 'User-Agent': 'OAI-SearchBot/1.0' },
+      })
+    );
+    expect(botPage).toBeNull();
+
+    const mdPage = await middleware(
+      new Request('https://edge-custom.example/docs', {
+        headers: { Accept: 'text/markdown, text/html;q=0.5' },
+      })
+    );
+    expect(mdPage).toBeNull();
+
+    const negotiatingMiddleware = createAgentLensEdgeMiddleware({
+      config: customPathsConfig,
+      resolvePageMarkdown: (ctx) =>
+        ctx.pathname === '/skip-me' ? null : `# Custom markdown for ${ctx.pathname}\n`,
+    });
+
+    const skippedPage = await negotiatingMiddleware(
+      new Request('https://edge-custom.example/skip-me', {
+        headers: { 'User-Agent': 'OAI-SearchBot/1.0' },
+      })
+    );
+    expect(skippedPage).toBeNull();
+
+    const resolvedPage = await negotiatingMiddleware(
+      new Request('https://edge-custom.example/pricing', {
+        headers: { 'User-Agent': 'OAI-SearchBot/1.0' },
+      })
+    );
+    expect(resolvedPage?.status).toBe(200);
+    expect(resolvedPage?.headers.get('X-AgentLens-Negotiated')).toBe('1');
+    expect(await resolvedPage?.text()).toContain('# Custom markdown for /pricing');
+  });
+
+  it('rejects missing url and private/invalid badge targets in Shields JSON and SVG modes', async () => {
+    const worker = createBadgeWorkerHandler();
+
+    const missingShields = await worker.fetch(
+      new Request('https://badge.agentlens.dev/score?format=shields')
+    );
+    expect(missingShields.status).toBe(400);
+    expect(await missingShields.json()).toMatchObject({
+      schemaVersion: 1,
+      message: 'missing url',
+      color: 'lightgrey',
+    });
+
+    const blockedIpv6 = await worker.fetch(
+      new Request('https://badge.agentlens.dev/score?domain=http://[::1]/')
+    );
+    expect(blockedIpv6.status).toBe(400);
+    expect(await blockedIpv6.text()).toContain('blocked');
+
+    const invalidScheme = await worker.fetch(
+      new Request('https://badge.agentlens.dev/score?url=ftp://example.com')
+    );
+    expect(invalidScheme.status).toBe(400);
+    expect(await invalidScheme.text()).toContain('invalid url');
+  });
+});
