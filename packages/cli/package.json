@@ -18,7 +18,18 @@
     "agentlens": "./dist/bin.js"
   },
   "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "build": "tsup src/bin.ts src/index.ts --format cjs,esm --dts",
     "dev": "tsup src/bin.ts src/index.ts --format cjs,esm --dts --watch",

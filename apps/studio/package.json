@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "description": "Zero-cost interactive AgentLens Web Studio & GEO Audit Playground (Cloudflare Pages / Edge).",
   "scripts": {
     "dev": "vite",
