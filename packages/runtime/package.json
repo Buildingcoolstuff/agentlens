@@ -33,7 +33,7 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "check-types": "tsc --noEmit",
+    "check-types": "tsc -p tsconfig.typecheck.json --noEmit",
     "test": "vitest run",
     "clean": "rimraf dist"
   },

@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   FactsConfigSchema,
-  NegativeConstraintSchemaV1,
   NcsConstraintSchema,
   EntityIdentitySchema,
   OfferingSchema,
@@ -15,7 +14,7 @@ describe('@agentlens/schema — Negative Constraint Schema (NCS v1)', () => {
   const validConstraint = {
     id: 'nc-waterproof',
     capability: 'waterproof',
-    value: false,
+    value: false as const,
     modality: 'cannot' as const,
     statement: 'No. The Garuda Velocity X9 is not waterproof and is engineered strictly for dry road conditions.',
     asOf: '2026-10-01',
@@ -261,13 +260,15 @@ describe('@agentlens/schema — Complete facts.config.json', () => {
           statement: 'No. AgentLens cannot work offline.',
           asOf: '2026-01-01',
           reviewBy: 'not-a-date',
+          evidence: 'https://example.com/specs',
+          aliases: [],
         },
         new Date('2026-06-01')
       )
     ).toBe(true);
 
     expect(startsWithBarePronoun("They're built for speed.")).toBe(true);
-    expect(validateSubjectFirst('We deliver zero latency.', '')).toBe(false);
-    expect(validateSubjectFirst('AgentLens delivers zero latency.', '')).toBe(true);
+    expect(validateSubjectFirst('We deliver zero latency.', [])).toBe(false);
+    expect(validateSubjectFirst('AgentLens delivers zero latency.', [])).toBe(true);
   });
 });
