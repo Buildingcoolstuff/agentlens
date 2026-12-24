@@ -4,11 +4,6 @@ on:
   push:
     tags:
       - 'extension-v*'
-    branches:
-      - main
-    paths:
-      - 'apps/extension/**'
-      - '.github/workflows/extension-release.yml'
   pull_request:
     branches:
       - main
@@ -23,7 +18,7 @@ concurrency:
 
 env:
   PNPM_VERSION: 12.14.0
-  NODE_VERSION: 20
+  NODE_VERSION: 24
 
 jobs:
   validate-and-package:
@@ -97,29 +92,134 @@ jobs:
     needs: validate-and-package
     if: startsWith(github.ref, 'refs/tags/extension-v') && vars.CWS_PUBLISH_ENABLED == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: agentlens-chrome-extension-package
           path: release-artifacts
 
-      - name: Upload & Publish Package via Chrome Web Store API v1.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Upload & Publish Package via Chrome Web Store API v2
         env:
-          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
-          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
-          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
-          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
         run: |
-          set -euo pipefail
-          ZIP_FILE=$(ls release-artifacts/*.zip | head -n 1)
-          ACCESS_TOKEN=$(curl -sS -X POST https://oauth2.googleapis.com/token \
-            -d "client_id=$CHROME_CLIENT_ID" \
-            -d "client_secret=$CHROME_CLIENT_SECRET" \
-            -d "refresh_token=$CHROME_REFRESH_TOKEN" \
-            -d "grant_type=refresh_token" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); if(!d.access_token) process.exit(1); console.log(d.access_token);")
-          curl -fsSL -H "Authorization: Bearer $ACCESS_TOKEN" -H "x-goog-api-version: 2" \
-            -X PUT -T "$ZIP_FILE" \
-            "https://www.googleapis.com/upload/chromewebstore/v1.1/items/$CHROME_EXTENSION_ID"
-          curl -fsSL -H "Authorization: Bearer $ACCESS_TOKEN" -H "x-goog-api-version: 2" -H "Content-Length: 0" \
-            -X POST \
-            "https://www.googleapis.com/chromewebstore/v1.1/items/$CHROME_EXTENSION_ID/publish"
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          const requiredSecrets = [
+            'CWS_CLIENT_ID',
+            'CWS_CLIENT_SECRET',
+            'CWS_REFRESH_TOKEN',
+            'CWS_PUBLISHER_ID',
+            'CWS_EXTENSION_ID',
+          ];
+          const missing = requiredSecrets.filter((k) => !process.env[k] || !process.env[k].trim());
+          if (missing.length > 0) {
+            throw new Error(`Missing required Chrome Web Store secrets: ${missing.join(', ')}`);
+          }
+
+          const artifactDir = path.resolve('release-artifacts');
+          const zipName = fs.readdirSync(artifactDir).find((f) => f.endsWith('.zip'));
+          if (!zipName) {
+            throw new Error(`No extension .zip artifact found inside ${artifactDir}`);
+          }
+          const zipBuffer = fs.readFileSync(path.join(artifactDir, zipName));
+
+          const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              client_id: process.env.CWS_CLIENT_ID,
+              client_secret: process.env.CWS_CLIENT_SECRET,
+              refresh_token: process.env.CWS_REFRESH_TOKEN,
+              grant_type: 'refresh_token',
+            }),
+          });
+          const tokenText = await tokenRes.text();
+          if (!tokenRes.ok) {
+            throw new Error(`OAuth token exchange failed (${tokenRes.status}): ${tokenText}`);
+          }
+          const { access_token: accessToken } = JSON.parse(tokenText);
+          if (!accessToken) {
+            throw new Error('OAuth token response omitted access_token');
+          }
+
+          const publisherId = encodeURIComponent(process.env.CWS_PUBLISHER_ID.trim());
+          const extensionId = encodeURIComponent(process.env.CWS_EXTENSION_ID.trim());
+          const authHeaders = { Authorization: `Bearer ${accessToken}` };
+
+          const uploadRes = await fetch(
+            `https://chromewebstore.googleapis.com/upload/v2/publishers/${publisherId}/items/${extensionId}:upload`,
+            {
+              method: 'POST',
+              headers: {
+                ...authHeaders,
+                'Content-Type': 'application/zip',
+              },
+              body: zipBuffer,
+            }
+          );
+          const uploadText = await uploadRes.text();
+          if (!uploadRes.ok) {
+            throw new Error(`CWS v2 upload failed (${uploadRes.status}): ${uploadText}`);
+          }
+          const uploadData = JSON.parse(uploadText);
+          let uploadState = uploadData.uploadState;
+          console.log('Initial CWS v2 upload state:', uploadState, 'crxVersion:', uploadData.crxVersion ?? 'n/a');
+
+          const maxPolls = 12;
+          for (let attempt = 0; uploadState === 'IN_PROGRESS' && attempt < maxPolls; attempt += 1) {
+            await new Promise((r) => setTimeout(r, 5000));
+            const statusRes = await fetch(
+              `https://chromewebstore.googleapis.com/v2/publishers/${publisherId}/items/${extensionId}:fetchStatus`,
+              { method: 'GET', headers: authHeaders }
+            );
+            const statusText = await statusRes.text();
+            if (!statusRes.ok) {
+              throw new Error(`CWS v2 fetchStatus failed (${statusRes.status}): ${statusText}`);
+            }
+            const statusData = JSON.parse(statusText);
+            uploadState = statusData.lastAsyncUploadState ?? statusData.uploadState;
+            console.log(`Poll ${attempt + 1}/${maxPolls} upload state:`, uploadState);
+          }
+
+          if (uploadState !== 'SUCCEEDED') {
+            throw new Error(`CWS v2 upload did not succeed (state=${uploadState}): ${uploadText}`);
+          }
+
+          const publishRes = await fetch(
+            `https://chromewebstore.googleapis.com/v2/publishers/${publisherId}/items/${extensionId}:publish`,
+            {
+              method: 'POST',
+              headers: {
+                ...authHeaders,
+                'Content-Type': 'application/json',
+              },
+              body: '{}',
+            }
+          );
+          const publishText = await publishRes.text();
+          if (!publishRes.ok) {
+            throw new Error(`CWS v2 publish failed (${publishRes.status}): ${publishText}`);
+          }
+          const publishData = JSON.parse(publishText);
+          if (
+            publishData.error ||
+            publishData.state === 'FAILED' ||
+            publishData.state === 'REJECTED' ||
+            publishData.state === 'CANCELLED'
+          ) {
+            throw new Error(`CWS v2 publish returned error/rejected state: ${publishText}`);
+          }
+          console.log('CWS v2 publish completed:', publishData.state ?? 'ok');
+          EOF

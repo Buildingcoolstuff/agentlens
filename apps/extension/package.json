@@ -1,7 +1,11 @@
 {
   "name": "@agentlens/extension",
   "version": "1.0.0",
+  "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "description": "Chrome MV3 Extension: Dual-Score Header, Visual Hydration Blindspot Overlay, and 1-Click Fix Bundle Handoff Exporter.",
   "scripts": {
     "build": "vite build",
