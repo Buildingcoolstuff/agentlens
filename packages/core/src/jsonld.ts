@@ -10,6 +10,7 @@
  */
 
 import { extractVisibleText } from './differ.js';
+import { extractJsonLdScriptContents } from './html.js';
 import { WIKIDATA_URI_REGEX } from '@agentlens/schema';
 
 export interface JsonLdNode {
@@ -50,23 +51,17 @@ export interface JsonLdAuditResult {
   syntaxErrors: string[];
 }
 
-const JSONLD_SCRIPT_REGEX = /<script\s+[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-
 /**
- * Parses all JSON-LD scripts from HTML. Handles both single objects and @graph arrays.
+ * Parses all JSON-LD scripts from HTML in O(N) time. Handles both single objects and @graph arrays.
  */
 export function extractJsonLdBlocks(html: string): { nodes: JsonLdNode[]; syntaxErrors: string[]; count: number } {
   const nodes: JsonLdNode[] = [];
   const syntaxErrors: string[] = [];
-  let match: RegExpExecArray | null;
-  let count = 0;
+  const blocks = extractJsonLdScriptContents(html);
+  const count = blocks.length;
 
-  // Reset regex state to guarantee idempotence across invocations
-  JSONLD_SCRIPT_REGEX.lastIndex = 0;
-
-  while ((match = JSONLD_SCRIPT_REGEX.exec(html)) !== null) {
-    count++;
-    const rawContent = match[1]?.trim() || '';
+  for (let i = 0; i < blocks.length; i++) {
+    const rawContent = blocks[i]?.trim() || '';
     if (!rawContent) continue;
 
     try {
@@ -74,7 +69,7 @@ export function extractJsonLdBlocks(html: string): { nodes: JsonLdNode[]; syntax
       flattenJsonLd(parsed, nodes);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      syntaxErrors.push(`Failed to parse JSON-LD block #${count}: ${msg}`);
+      syntaxErrors.push(`Failed to parse JSON-LD block #${i + 1}: ${msg}`);
     }
   }
 
