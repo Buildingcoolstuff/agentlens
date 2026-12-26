@@ -261,7 +261,8 @@ jobs:
         uses: ./.github/actions/agentlens-action
         with:
           file: examples/garuda-storefront/index.html
-          threshold: '70'
+          # Fixing <script>/[hidden] numeric leakage in #58 revealed the true S_fetch score (68/100) for this intentional Suspense/CSR demo fixture
+          threshold: '65'
           max-gap-increase: '10'
           render: 'true'
           comment-on-pr: 'true'

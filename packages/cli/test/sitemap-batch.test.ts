@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { diffDualDOM } from '@agentlens/core';
 import {
   parseSitemapXml,
   discoverSitemapUrls,
@@ -295,6 +296,10 @@ describe('agentlens CLI — Sitemap XML Discovery & Batch Crawler (Issues #12 & 
         threshold: '0',
         exitOnFail: false,
       });
+      // WEAK_CSR_HTML contains only <head><title> and <div hidden id="S:1"> (0 visible body words)
+      expect(diffDualDOM(WEAK_CSR_HTML, WEAK_CSR_HTML).rawWordCount).toBe(0);
+      expect(singleRes.report.hardGatesTriggered).toContain('NO_VISIBLE_CONTENT');
+      expect(singleRes.passed).toBe(false);
       expect(singleRes.markdown).toContain('Exact Remediation Code Snippets');
       expect(fs.existsSync(path.join(singleOutDir, 'agentlens-report.json'))).toBe(true);
       expect(fs.existsSync(path.join(singleOutDir, 'agentlens-summary.md'))).toBe(true);
@@ -304,8 +309,10 @@ describe('agentlens CLI — Sitemap XML Discovery & Batch Crawler (Issues #12 & 
       expect(executiveSingle).toContain('Exact Remediation Code Snippets');
 
       // Relative --json export resolves inside --output directory and invalid flags fail before creating dir
+      const visibleHtmlPath = path.join(tmpDir, 'visible-page.html');
+      fs.writeFileSync(visibleHtmlPath, RICH_HTML, 'utf8');
       const relJsonOutDir = path.join(tmpDir, 'rel-json-out');
-      const customRelRes = await auditCommand(singleHtmlPath, {
+      const customRelRes = await auditCommand(visibleHtmlPath, {
         output: relJsonOutDir,
         json: 'nested/custom-report.json',
         badge: false,

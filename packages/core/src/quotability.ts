@@ -11,6 +11,7 @@
  */
 
 import { extractVisibleText } from './differ.js';
+import { extractFirstH1TextLinear } from './html.js';
 
 export interface QuotabilityAnalysis {
   top30PercentScore: number; // 0 to 100
@@ -149,11 +150,10 @@ export function findBarePronounSentences(
 }
 
 /**
- * Extracts H1 text from HTML.
+ * Extracts H1 text from HTML in O(N) time.
  */
 export function extractH1(html: string): string | null {
-  const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-  return h1Match && h1Match[1] ? extractVisibleText(h1Match[1]) : null;
+  return extractFirstH1TextLinear(html);
 }
 
 /**
