@@ -690,6 +690,12 @@ export function createBadgeWorkerHandler(options: BadgeWorkerOptions = {}): {
           });
           if (robotsFetch.response.ok) {
             robotsTxt = await readResponseTextWithLimit(robotsFetch.response, 512 * 1024);
+          } else {
+            try {
+              await robotsFetch.response.body?.cancel();
+            } catch {
+              // ignore
+            }
           }
         } catch {
           // robots.txt optional

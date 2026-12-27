@@ -6,9 +6,9 @@ import {
   auditAndScore,
   isSafePublicHostname,
   readResponseTextWithLimit,
-  safeFetchWithGuards,
   validatePublicHttpUrl,
 } from '@agentlens/core';
+import { safeNodeFetchWithGuards } from '@agentlens/core/build';
 import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 import { generateBatchSarifReport, generateSarifReport } from '../sarif.js';
 import { generateSvgBadge } from '../badge.js';
@@ -551,10 +551,11 @@ export async function auditCommand(
     const allowCustomPort = allowPrivateTarget || Boolean(parsedTarget.port);
 
     try {
-      const { response: res, finalUrl } = await safeFetchWithGuards(parsedTarget.toString(), {
+      const { response: res, finalUrl } = await safeNodeFetchWithGuards(parsedTarget.toString(), {
         fetchFn: options.fetchFn,
         timeoutMs: 20_000,
         maxRedirects: 5,
+        maxBytes: 10 * 1024 * 1024,
         allowPrivate: allowPrivateTarget,
         allowAnyPort: allowCustomPort,
         headers: {
@@ -564,6 +565,11 @@ export async function auditCommand(
       });
 
       if (!res.ok) {
+        try {
+          await res.body?.cancel();
+        } catch {
+          // ignore
+        }
         const msg = `Failed to fetch URL: HTTP ${res.status} ${res.statusText}`;
         console.error(pc.red(`✖ ${msg}`));
         if (options.exitOnFail !== false) {
@@ -586,16 +592,23 @@ export async function auditCommand(
     try {
       const urlObj = new URL(targetUrl);
       const robotsPrivate = !isSafePublicHostname(urlObj.hostname);
-      const { response: robotsRes } = await safeFetchWithGuards(`${urlObj.origin}/robots.txt`, {
+      const { response: robotsRes } = await safeNodeFetchWithGuards(`${urlObj.origin}/robots.txt`, {
         fetchFn: options.fetchFn,
         timeoutMs: 5_000,
         maxRedirects: 3,
+        maxBytes: 512 * 1024,
         allowPrivate: robotsPrivate,
         allowAnyPort: robotsPrivate || Boolean(urlObj.port),
         headers: { 'User-Agent': 'AgentLens-AuditBot/1.0' },
       });
       if (robotsRes.ok) {
         robotsTxt = await readResponseTextWithLimit(robotsRes, 512 * 1024);
+      } else {
+        try {
+          await robotsRes.body?.cancel();
+        } catch {
+          // ignore
+        }
       }
     } catch {
       // robots.txt fetch optional

@@ -8,6 +8,7 @@
  */
 
 import { isSafePublicHostname } from '@agentlens/core';
+import { resolveAndValidateHostnameIps, type DnsLookupFn } from '@agentlens/core/build';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 
 export interface RenderOptions {
@@ -23,6 +24,10 @@ export interface RenderOptions {
   settleDelayMs?: number;
   /** Custom user-agent header */
   userAgent?: string;
+  /** Explicit opt-in to disable Chromium sandbox in locked-down CI/container environments */
+  noSandbox?: boolean;
+  /** Optional custom DNS resolver override (primarily for testing Playwright external host SSRF guards) */
+  lookupFn?: DnsLookupFn;
 }
 
 export interface RenderResult {
@@ -31,6 +36,100 @@ export interface RenderResult {
   durationMs: number;
   success: boolean;
   error?: string;
+}
+
+/**
+ * Resolves Chromium launch flags with sandbox enabled by default.
+ * `--no-sandbox` requires an explicit opt-in via `options.noSandbox` or
+ * `AGENTLENS_CHROMIUM_NO_SANDBOX=1` (never implicitly disabled under `CI=true`).
+ */
+export function resolveChromiumLaunchArgs(options?: Pick<RenderOptions, 'noSandbox'>): string[] {
+  const useNoSandbox =
+    options?.noSandbox === true || process.env.AGENTLENS_CHROMIUM_NO_SANDBOX === '1';
+
+  return [
+    ...(useNoSandbox ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+    '--disable-dev-shm-usage',
+    '--disable-gpu',
+  ];
+}
+
+/**
+ * Builds an SSRF-hardened Playwright request filter bound to the exact origin
+ * (`protocol + hostname + port`) for local HTTP(S) targets or the exact `file:` URL,
+ * blocking cross-port localhost subresources and private DNS-rebound external hosts.
+ */
+export function createRenderNetworkGuard(
+  targetUrl: string,
+  options?: Pick<RenderOptions, 'lookupFn'>
+): (requestUrl: string) => Promise<boolean> {
+  let targetParsed: URL | null = null;
+  try {
+    targetParsed = new URL(targetUrl);
+  } catch {
+    targetParsed = null;
+  }
+
+  const allowedLocalOrigin =
+    targetParsed &&
+    (targetParsed.protocol === 'http:' || targetParsed.protocol === 'https:') &&
+    !targetParsed.username &&
+    !targetParsed.password &&
+    !isSafePublicHostname(targetParsed.hostname)
+      ? targetParsed.origin.toLowerCase()
+      : null;
+
+  const validatedExternalHosts = new Map<string, Promise<boolean>>();
+
+  const isAllowedExternalHost = (hostname: string): Promise<boolean> => {
+    const key = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+    const existing = validatedExternalHosts.get(key);
+    if (existing) return existing;
+
+    const promise = resolveAndValidateHostnameIps(hostname, {
+      allowPrivate: false,
+      lookupFn: options?.lookupFn,
+    })
+      .then(() => true)
+      .catch(() => false);
+    validatedExternalHosts.set(key, promise);
+    return promise;
+  };
+
+  return async (requestUrl: string): Promise<boolean> => {
+    try {
+      const parsedReq = new URL(requestUrl);
+      if (parsedReq.protocol === 'http:' || parsedReq.protocol === 'https:') {
+        if (parsedReq.username || parsedReq.password) {
+          return false;
+        }
+        if (allowedLocalOrigin !== null && parsedReq.origin.toLowerCase() === allowedLocalOrigin) {
+          return true;
+        }
+        if (!isSafePublicHostname(parsedReq.hostname)) {
+          return false;
+        }
+        return await isAllowedExternalHost(parsedReq.hostname);
+      }
+      if (
+        parsedReq.protocol === 'data:' ||
+        parsedReq.protocol === 'blob:' ||
+        parsedReq.protocol === 'about:'
+      ) {
+        return true;
+      }
+      if (
+        parsedReq.protocol === 'file:' &&
+        targetParsed?.protocol === 'file:' &&
+        parsedReq.href === targetParsed.href
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  };
 }
 
 /**
@@ -51,16 +150,7 @@ async function launchBrowser(options?: RenderOptions): Promise<{ browser: Browse
   // Lazy-load playwright-core so importing the CLI on older Node versions never triggers bootstrap process.exit(1)
   const { chromium } = await import('playwright-core');
 
-  const useNoSandbox =
-    process.env.AGENTLENS_NO_SANDBOX === 'true' ||
-    process.env.CI === 'true' ||
-    (typeof process.getuid === 'function' && process.getuid() === 0);
-
-  const launchArgs = [
-    ...(useNoSandbox ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
-    '--disable-dev-shm-usage',
-    '--disable-gpu',
-  ];
+  const launchArgs = resolveChromiumLaunchArgs(options);
 
   if (options?.executablePath) {
     const browser = await chromium.launch({
@@ -123,49 +213,19 @@ export async function renderHydratedDom(url: string, options?: RenderOptions): P
     page.setDefaultTimeout(timeout);
     page.setDefaultNavigationTimeout(timeout);
 
-    let targetParsed: URL | null = null;
-    try {
-      targetParsed = new URL(url);
-    } catch {
-      targetParsed = null;
-    }
+    const allowRequest = createRenderNetworkGuard(url, { lookupFn: options?.lookupFn });
 
-    const allowedLocalHost =
-      targetParsed &&
-      (targetParsed.protocol === 'http:' || targetParsed.protocol === 'https:') &&
-      !isSafePublicHostname(targetParsed.hostname)
-        ? targetParsed.hostname.toLowerCase()
-        : null;
-
-    await page.route('**/*', (route) => {
-      const reqUrl = route.request().url();
+    await page.route('**/*', async (route) => {
+      const allowed = await allowRequest(route.request().url());
       try {
-        const parsedReq = new URL(reqUrl);
-        if (parsedReq.protocol === 'http:' || parsedReq.protocol === 'https:') {
-          const reqHost = parsedReq.hostname.toLowerCase();
-          if (!isSafePublicHostname(reqHost) && reqHost !== allowedLocalHost) {
-            return route.abort('blockedbyclient');
-          }
-          return route.continue();
-        }
-        if (
-          parsedReq.protocol === 'data:' ||
-          parsedReq.protocol === 'blob:' ||
-          parsedReq.protocol === 'about:'
-        ) {
-          return route.continue();
-        }
-        if (
-          parsedReq.protocol === 'file:' &&
-          targetParsed?.protocol === 'file:' &&
-          parsedReq.href === targetParsed.href
-        ) {
-          return route.continue();
+        if (allowed) {
+          await route.continue();
+        } else {
+          await route.abort('blockedbyclient');
         }
       } catch {
-        // Invalid subresource URL — abort
+        // Page/route may already have closed on navigation timeout
       }
-      return route.abort('blockedbyclient');
     });
 
     await page.goto(url, { waitUntil, timeout });

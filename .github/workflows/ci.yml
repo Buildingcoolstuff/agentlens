@@ -259,6 +259,9 @@ jobs:
 
       - name: Audit Garuda Storefront Testbed
         uses: ./.github/actions/agentlens-action
+        env:
+          # Explicit opt-in for GitHub ubuntu-latest AppArmor user-namespace constraints during headless Chromium CI self-test (#59)
+          AGENTLENS_CHROMIUM_NO_SANDBOX: '1'
         with:
           file: examples/garuda-storefront/index.html
           # Fixing <script>/[hidden] numeric leakage in #58 revealed the true S_fetch score (68/100) for this intentional Suspense/CSR demo fixture

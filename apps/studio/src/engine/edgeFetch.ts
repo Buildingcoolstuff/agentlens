@@ -91,6 +91,12 @@ export async function fetchAndAuditPublicUrl(
       } catch {
         robotsTxt = null;
       }
+    } else if (robotsOutcome) {
+      try {
+        await robotsOutcome.response.body?.cancel();
+      } catch {
+        // ignore cancel failure
+      }
     }
 
     const payload = runStudioAudit({
