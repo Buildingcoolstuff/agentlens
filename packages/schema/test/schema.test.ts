@@ -271,4 +271,70 @@ describe('@agentlens/schema — Complete facts.config.json', () => {
     expect(validateSubjectFirst('We deliver zero latency.', [])).toBe(false);
     expect(validateSubjectFirst('AgentLens delivers zero latency.', [])).toBe(true);
   });
+
+  it('rejects javascript:, data:, file:, embedded credentials, and whitespace in site.canonicalDomain', () => {
+    const validBase = {
+      version: '1.0',
+      entity: {
+        id: 'https://agentlens.dev/#organization',
+        name: 'AgentLens',
+        legalName: 'AgentLens Open Source Initiative',
+        url: 'https://agentlens.dev',
+        logo: 'https://agentlens.dev/logo.png',
+        foundingDate: '2026',
+        countryOfOrigin: 'US',
+        sameAs: ['https://github.com/Buildingcoolstuff/agentlens'],
+      },
+      offerings: [
+        {
+          id: 'agentlens-cli',
+          name: 'AgentLens CLI',
+          category: 'Developer Tools > GEO',
+          price: 0,
+          priceCurrency: 'USD',
+          availability: 'InStock',
+          asOf: '2026-10-01',
+          quotableSummary:
+            'AgentLens CLI is an open-source generative engine optimization compiler that audits web pages for AI bot crawlability, detects Next.js streaming suspense traps, evaluates negative constraint schemas, and generates compliant llms.txt files deterministically.',
+        },
+      ],
+      ncs: {
+        schemaVersion: 'ncs:v1',
+        constraints: [
+          {
+            id: 'nc-paid-api',
+            capability: 'paid-apis',
+            value: false,
+            modality: 'does-not',
+            statement: 'No. AgentLens does not require or use paid LLM APIs for scoring or compilation.',
+            asOf: '2026-10-01',
+            reviewBy: '2027-10-01',
+            evidence: 'https://github.com/Buildingcoolstuff/agentlens#architecture',
+            aliases: ['openai api key'],
+          },
+        ],
+      },
+      site: {
+        canonicalDomain: 'https://agentlens.dev',
+      },
+    };
+
+    for (const unsafeDomain of [
+      'javascript:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'vbscript:msgbox(1)',
+      'file:///etc/passwd',
+      'https://user:secret@agentlens.dev',
+      'https://agentlens.dev\n',
+      ' https://agentlens.dev',
+    ]) {
+      const res = FactsConfigSchema.safeParse({
+        ...validBase,
+        site: { canonicalDomain: unsafeDomain },
+      });
+      expect(res.success, `Expected canonicalDomain "${unsafeDomain}" to fail`).toBe(false);
+    }
+
+    expect(FactsConfigSchema.safeParse(validBase).success).toBe(true);
+  });
 });

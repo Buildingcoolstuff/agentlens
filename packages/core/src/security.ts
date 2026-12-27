@@ -32,6 +32,31 @@ export function escapePhpSingleQuoted(input: string): string {
   return input.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
+/**
+ * Escapes HTML text for safe inclusion inside Shopify Liquid markup (including `{% raw %}...{% endraw %}`),
+ * replacing `{`, `}`, and `%` with HTML character references so Liquid delimiters cannot break out or evaluate.
+ */
+export function escapeLiquidHtmlText(input: string): string {
+  return escapeHtmlText(input)
+    .replace(/\{/g, '&#123;')
+    .replace(/\}/g, '&#125;')
+    .replace(/%/g, '&#37;');
+}
+
+/**
+ * Escapes JSON string literals for safe embedding inside Shopify Liquid templates (`{% raw %}...{% endraw %}`),
+ * converting `{`, `}`, and `%` inside JSON string values into standard JSON Unicode escapes (`\u007b`, `\u007d`,
+ * `\u0025`) so `{{`, `{%`, and `{% endraw %}` SSTI payloads cannot evaluate while preserving exact `JSON.parse()` output.
+ */
+export function escapeLiquidScriptJson(jsonStr: string): string {
+  return escapeScriptJson(jsonStr).replace(/"(?:\\.|[^"\\])*"/g, (token) =>
+    token
+      .replace(/\{/g, '\\u007b')
+      .replace(/\}/g, '\\u007d')
+      .replace(/%/g, '\\u0025')
+  );
+}
+
 const VALID_HEX_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 export function isValidHexColor(color: string): boolean {

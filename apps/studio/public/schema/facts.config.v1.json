@@ -368,7 +368,8 @@
       "properties": {
         "canonicalDomain": {
           "type": "string",
-          "minLength": 1
+          "format": "uri",
+          "pattern": "^https?://"
         },
         "defaultLocale": {
           "type": "string",
