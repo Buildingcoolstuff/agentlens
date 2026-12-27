@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   escapeHtmlText,
+  escapeLiquidHtmlText,
+  escapeLiquidScriptJson,
   escapePhpSingleQuoted,
   escapeScriptJson,
   isSafePublicHostname,
@@ -200,6 +202,25 @@ describe('@agentlens/core — Security, SSRF & Escaping Utilities', () => {
 
     it('escapes PHP single-quoted string literals', () => {
       expect(escapePhpSingleQuoted("O'Reilly\\Tools's")).toBe("O\\'Reilly\\\\Tools\\'s");
+    });
+
+    it('escapes Liquid SSTI delimiters in HTML and JSON script payloads without breaking JSON', () => {
+      const liquidHtml = escapeLiquidHtmlText('{{ 7*7 }} {% endraw %} 100% <ok>');
+      expect(liquidHtml).not.toContain('{{');
+      expect(liquidHtml).not.toContain('{%');
+      expect(liquidHtml).toContain('&#123;&#123; 7*7 &#125;&#125;');
+      expect(liquidHtml).toContain('100&#37;');
+
+      const liquidJson = escapeLiquidScriptJson(
+        JSON.stringify({ msg: '{{ 7*7 }} {% endraw %} </script>', ratio: '100%' })
+      );
+      expect(liquidJson).not.toContain('{{');
+      expect(liquidJson).not.toContain('{%');
+      expect(liquidJson).not.toContain('</script>');
+      expect(JSON.parse(liquidJson)).toEqual({
+        msg: '{{ 7*7 }} {% endraw %} </script>',
+        ratio: '100%',
+      });
     });
 
     it('validates 3-digit and 6-digit hex color strings', () => {

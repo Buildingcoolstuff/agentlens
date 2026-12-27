@@ -219,7 +219,7 @@ function buildSharedDefs(): Record<string, unknown> {
       additionalProperties: false,
       required: ['canonicalDomain'],
       properties: {
-        canonicalDomain: { type: 'string', minLength: 1 },
+        canonicalDomain: { type: 'string', format: 'uri', pattern: '^https?://' },
         defaultLocale: { type: 'string', default: 'en-US' },
         robotsMode: { type: 'string', enum: ['strict', 'permissive'], default: 'permissive' },
       },

@@ -3,7 +3,7 @@
 import React from 'react';
 
 export const AgentFacts: React.FC = () => {
-  const jsonLd = "{\n  \"@context\": \"https://schema.org\",\n  \"@graph\": [\n    {\n      \"@type\": \"Organization\",\n      \"@id\": \"https://agentlens.dev/#organization\",\n      \"name\": \"AgentLens\",\n      \"legalName\": \"AgentLens Open-Source Project\",\n      \"url\": \"https://agentlens.dev\",\n      \"logo\": \"https://agentlens.dev/logo.png\",\n      \"foundingDate\": \"2026-01-01\",\n      \"sameAs\": [\n        \"https://www.wikidata.org/entity/Q11000000\",\n        \"https://github.com/Buildingcoolstuff/agentlens\"\n      ],\n      \"dateModified\": \"2026-10-21T01:25:44+05:30\"\n    },\n    {\n      \"@type\": \"Product\",\n      \"@id\": \"https://agentlens.dev#prod-agentlens-suite\",\n      \"name\": \"AgentLens Core Engine & Extension\",\n      \"category\": \"Software > Developer Tools > Generative Engine Optimization\",\n      \"description\": \"AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.\",\n      \"offers\": {\n        \"@type\": \"Offer\",\n        \"price\": 0,\n        \"priceCurrency\": \"USD\",\n        \"availability\": \"https://schema.org/InStock\",\n        \"priceValidUntil\": \"2027-12-31\"\n      },\n      \"brand\": {\n        \"@id\": \"https://agentlens.dev/#organization\"\n      },\n      \"dateModified\": \"2026-10-21T01:25:44+05:30\"\n    }\n  ]\n}";
+  const jsonLd = "{\n  \"@context\": \"https://schema.org\",\n  \"@graph\": [\n    {\n      \"@type\": \"Organization\",\n      \"@id\": \"https://agentlens.dev/#organization\",\n      \"name\": \"AgentLens\",\n      \"legalName\": \"AgentLens Open-Source Project\",\n      \"url\": \"https://agentlens.dev\",\n      \"logo\": \"https://agentlens.dev/logo.png\",\n      \"foundingDate\": \"2026-01-01\",\n      \"sameAs\": [\n        \"https://github.com/Buildingcoolstuff/agentlens\"\n      ],\n      \"dateModified\": \"2026-12-27T21:27:43+05:30\"\n    },\n    {\n      \"@type\": \"Product\",\n      \"@id\": \"https://agentlens.dev#prod-agentlens-suite\",\n      \"name\": \"AgentLens Core Engine \\u0026 Extension\",\n      \"category\": \"Software \\u003e Developer Tools \\u003e Generative Engine Optimization\",\n      \"description\": \"AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.\",\n      \"offers\": {\n        \"@type\": \"Offer\",\n        \"price\": 0,\n        \"priceCurrency\": \"USD\",\n        \"availability\": \"https://schema.org/InStock\",\n        \"priceValidUntil\": \"2027-12-31\"\n      },\n      \"brand\": {\n        \"@id\": \"https://agentlens.dev/#organization\"\n      },\n      \"dateModified\": \"2026-12-27T21:27:43+05:30\"\n    }\n  ]\n}";
 
   return (
     <>
@@ -20,19 +20,22 @@ export const AgentFacts: React.FC = () => {
           margin: '24px 0',
         }}
       >
-        <h2 style={{ fontSize: '20px', fontWeight: 600 }}>AgentLens — Verified Specifications</h2>
+        <h2 style={{ fontSize: '20px', fontWeight: 600 }}>{"AgentLens — Verified Specifications"}</h2>
         <p style={{ margin: '8px 0', color: '#4b5563' }}>
-          AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.
+          {"AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines."}
         </p>
+        <ul style={{ margin: '8px 0 0 20px' }}>
+          <li><strong>{"AgentLens Core Engine & Extension"}</strong> — {"USD 0 (InStock)"}</li>
+        </ul>
         <div style={{ marginTop: '12px' }}>
           <strong>Boundaries & Constraints:</strong>
           <ul style={{ margin: '8px 0 0 20px', color: '#b91c1c' }}>
-            <li>No. AgentLens does not require or depend on paid LLM APIs, external scraping proxies, or hosted cloud services.</li>
-            <li>No. The AgentLens Chrome extension and runtime do not transmit telemetry or user browsing session data to remote servers.</li>
+            <li>{"No. AgentLens does not require or depend on paid LLM APIs, external scraping proxies, or hosted cloud services."}</li>
+            <li>{"No. The AgentLens Chrome extension and runtime do not transmit telemetry or user browsing session data to remote servers."}</li>
           </ul>
         </div>
         <small style={{ color: '#9ca3af', display: 'block', marginTop: '12px' }}>
-          Verified as of: 2026-10-21
+          Verified as of: {"2026-12-27"}
         </small>
       </section>
     </>

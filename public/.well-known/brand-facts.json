@@ -10,7 +10,6 @@
     "foundingDate": "2026-01-01",
     "countryOfOrigin": "US",
     "sameAs": [
-      "https://www.wikidata.org/entity/Q11000000",
       "https://github.com/Buildingcoolstuff/agentlens"
     ]
   },
@@ -22,7 +21,7 @@
       "price": 0,
       "priceCurrency": "USD",
       "availability": "InStock",
-      "asOf": "2026-10-21",
+      "asOf": "2026-12-27",
       "quotableSummary": "AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.",
       "specs": {
         "license": "MIT",
@@ -41,7 +40,7 @@
         "value": false,
         "modality": "does-not",
         "statement": "No. AgentLens does not require or depend on paid LLM APIs, external scraping proxies, or hosted cloud services.",
-        "asOf": "2026-10-21",
+        "asOf": "2026-12-27",
         "reviewBy": "2027-12-31",
         "evidence": "https://github.com/Buildingcoolstuff/agentlens",
         "aliases": [
@@ -56,7 +55,7 @@
         "value": false,
         "modality": "does-not",
         "statement": "No. The AgentLens Chrome extension and runtime do not transmit telemetry or user browsing session data to remote servers.",
-        "asOf": "2026-10-21",
+        "asOf": "2026-12-27",
         "reviewBy": "2027-12-31",
         "evidence": "https://github.com/Buildingcoolstuff/agentlens#privacy",
         "aliases": [
@@ -76,7 +75,7 @@
           "Chrome MV3",
           "Modern Browser DOM"
         ],
-        "asOf": "2026-10-21"
+        "asOf": "2026-12-27"
       }
     ]
   },
@@ -85,5 +84,5 @@
     "defaultLocale": "en-US",
     "robotsMode": "permissive"
   },
-  "compiledAt": "2026-10-21T01:25:44+05:30"
+  "compiledAt": "2026-12-27T21:27:43+05:30"
 }

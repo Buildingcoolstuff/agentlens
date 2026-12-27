@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download, Copy, Check, Code, X } from 'lucide-react';
 import {
   escapeHtmlText,
+  escapeLiquidScriptJson,
   escapePhpSingleQuoted,
   escapeScriptJson,
 } from '@agentlens/core';
@@ -183,9 +184,12 @@ const priceLabel = ${JSON.stringify(`$${formattedPrice} USD`)};
   <p>Price: {priceLabel}</p>
 </div>`;
   } else if (scrapedData.platform === 'Shopify') {
+    const safeLiquidJsonLd = escapeLiquidScriptJson(jsonLdString);
     componentCode = `<!-- snippets/agentlens-facts.liquid -->
 <script type="application/ld+json">
-{% raw %}${safeScriptJsonLd}{% endraw %}
+{% raw %}
+${safeLiquidJsonLd}
+{% endraw %}
 </script>
 <div data-agent-section="brand-facts">
   <h3>{{ product.title | escape }}</h3>

@@ -44,12 +44,22 @@ export function isValidIsoCalendarDate(dateStr: string): boolean {
 }
 
 /**
- * Restricts URL fields strictly to http:// or https:// (blocking javascript:, data:, file:, etc.).
+ * Restricts URL fields strictly to http:// or https:// without whitespace/control chars
+ * or embedded credentials (blocking javascript:, data:, vbscript:, file:, user:pass@).
  */
 export function isHttpOrHttpsUrl(val: string): boolean {
+  if (typeof val !== 'string' || val.length === 0 || /[\x00-\x20\x7F]/.test(val)) {
+    return false;
+  }
   try {
     const parsed = new URL(val);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return false;
+    }
+    if (parsed.username || parsed.password) {
+      return false;
+    }
+    return parsed.hostname.length > 0;
   } catch {
     return false;
   }

@@ -4,6 +4,7 @@
 {%- endcomment -%}
 
 <script type="application/ld+json">
+{% raw %}
 {
   "@context": "https://schema.org",
   "@graph": [
@@ -16,16 +17,15 @@
       "logo": "https://agentlens.dev/logo.png",
       "foundingDate": "2026-01-01",
       "sameAs": [
-        "https://www.wikidata.org/entity/Q11000000",
         "https://github.com/Buildingcoolstuff/agentlens"
       ],
-      "dateModified": "2026-10-21T01:25:44+05:30"
+      "dateModified": "2026-12-27T21:27:43+05:30"
     },
     {
       "@type": "Product",
       "@id": "https://agentlens.dev#prod-agentlens-suite",
-      "name": "AgentLens Core Engine & Extension",
-      "category": "Software > Developer Tools > Generative Engine Optimization",
+      "name": "AgentLens Core Engine \u0026 Extension",
+      "category": "Software \u003e Developer Tools \u003e Generative Engine Optimization",
       "description": "AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.",
       "offers": {
         "@type": "Offer",
@@ -37,16 +37,22 @@
       "brand": {
         "@id": "https://agentlens.dev/#organization"
       },
-      "dateModified": "2026-10-21T01:25:44+05:30"
+      "dateModified": "2026-12-27T21:27:43+05:30"
     }
   ]
 }
+{% endraw %}
 </script>
 
 <div data-agent-section="verified-facts" class="agentlens-shopify-container">
-  <h3>{{ shop.name }} Verified Brand Facts</h3>
-  <p>AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.</p>
+  <h3>{{ shop.name }} — {% raw %}AgentLens{% endraw %} Verified Brand Facts</h3>
+  <p>{% raw %}AgentLens is an open-source TypeScript monorepo providing deterministic Generative Engine Optimization and agentic web auditing tools to eliminate crawler blindness and synchronize verified brand facts across browser and build pipelines.{% endraw %}</p>
+  <p>{% raw %}AgentLens Core Engine &amp; Extension: USD 0 (InStock){% endraw %}</p>
   <div class="agentlens-boundaries">
+    <ul>
+      <li>{% raw %}No. AgentLens does not require or depend on paid LLM APIs, external scraping proxies, or hosted cloud services.{% endraw %}</li>
+      <li>{% raw %}No. The AgentLens Chrome extension and runtime do not transmit telemetry or user browsing session data to remote servers.{% endraw %}</li>
+    </ul>
     {% for constraint in product.metafields.agentlens.boundaries %}
       <span class="badge">{{ constraint }}</span>
     {% endfor %}
