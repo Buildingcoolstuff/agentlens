@@ -22,6 +22,7 @@ import { auditNcsConstraints } from './ncs.js';
 import { findBarePronounSentences } from './quotability.js';
 import { auditAndScore } from './scorer.js';
 
+export * from './node-security.js';
 export interface CompileResult {
   brandFactsPath: string;
   llmsTxtPath: string;

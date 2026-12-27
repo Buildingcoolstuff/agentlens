@@ -25,10 +25,9 @@ import {
   generateJsonLdGraph,
   generateLlmsTxt,
   readResponseTextWithLimit,
-  safeFetchWithGuards,
   verifyClaimAgainstNcs,
 } from '@agentlens/core';
-import { checkConfigPronouns } from '@agentlens/core/build';
+import { checkConfigPronouns, safeNodeFetchWithGuards } from '@agentlens/core/build';
 import type { FactsConfig } from '@agentlens/schema';
 import { FactsConfigSchema, NegativeConstraintSchemaV1 } from '@agentlens/schema';
 import fs from 'node:fs';
@@ -164,9 +163,10 @@ export function createMcpServer(): Server {
         let robotsTxt = callerRobotsTxt;
 
         if (!rawHtml && args?.['url']) {
-          const { response, finalUrl } = await safeFetchWithGuards(rawUrl, {
+          const { response, finalUrl } = await safeNodeFetchWithGuards(rawUrl, {
             timeoutMs: 10000,
             maxRedirects: 3,
+            maxBytes: 2 * 1024 * 1024,
             headers: {
               'User-Agent': 'AgentLens-AuditBot/1.0',
               'Cache-Control': 'no-cache',
@@ -175,6 +175,11 @@ export function createMcpServer(): Server {
           });
 
           if (!response.ok) {
+            try {
+              await response.body?.cancel();
+            } catch {
+              // ignore
+            }
             throw new Error(`Failed to fetch URL (${response.status} ${response.statusText}): ${finalUrl}`);
           }
 
@@ -183,13 +188,20 @@ export function createMcpServer(): Server {
           if (robotsTxt === null) {
             try {
               const u = new URL(finalUrl);
-              const { response: rRes } = await safeFetchWithGuards(`${u.origin}/robots.txt`, {
+              const { response: rRes } = await safeNodeFetchWithGuards(`${u.origin}/robots.txt`, {
                 timeoutMs: 5000,
                 maxRedirects: 2,
+                maxBytes: 512 * 1024,
                 headers: { 'User-Agent': 'AgentLens-AuditBot/1.0' },
               });
               if (rRes.ok) {
                 robotsTxt = await readResponseTextWithLimit(rRes, 512 * 1024);
+              } else {
+                try {
+                  await rRes.body?.cancel();
+                } catch {
+                  // ignore
+                }
               }
             } catch {
               // robots.txt optional

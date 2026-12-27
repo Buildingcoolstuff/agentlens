@@ -64,12 +64,24 @@ describe('@agentlens/core — Security, SSRF & Escaping Utilities', () => {
         'http://app.localdomain/',
         'http://127.0.0.1/',
         'http://127.255.0.1/',
+        'http://127.1/',
+        'http://10.1/',
+        'http://192.168.1/',
+        'http://0177.0.0.1/',
+        'http://0x7f.0.0.1/',
         'http://10.0.0.5/',
         'http://172.16.0.1/',
         'http://172.31.255.254/',
         'http://192.168.1.10/',
         'http://169.254.169.254/latest/meta-data/',
         'http://100.64.0.1/',
+        'http://192.0.0.1/',
+        'http://192.0.2.1/',
+        'http://198.18.0.1/',
+        'http://198.51.100.1/',
+        'http://203.0.113.1/',
+        'http://224.0.0.1/',
+        'http://240.0.0.1/',
         'http://0.0.0.0/',
         'http://2130706433/',
         'http://0x7f000001/',
@@ -79,28 +91,78 @@ describe('@agentlens/core — Security, SSRF & Escaping Utilities', () => {
         expect(() => validatePublicHttpUrl(blocked)).toThrow();
       }
 
+      const blockedDirectIpv4Hosts = [
+        '127.1',
+        '10.1',
+        '192.168.1',
+        '0177.0.0.1',
+        '0177.1',
+        '0x7f.0.0.1',
+        '0x7f.1',
+        '017700000001',
+        '2130706433',
+        '0x7f000001',
+        '192.0.0.1',
+        '198.18.0.1',
+        '224.0.0.1',
+        '240.0.0.1',
+      ];
+      for (const host of blockedDirectIpv4Hosts) {
+        expect(isSafePublicHostname(host)).toBe(false);
+      }
+
       // 172.32.0.1 is outside RFC1918 172.16.0.0/12
       expect(isSafePublicHostname('172.32.0.1')).toBe(true);
     });
 
-    it('blocks loopback, link-local, ULA, multicast, IPv4-mapped, and NAT64 IPv6 hosts', () => {
+    it('blocks loopback, link-local, site-local, transition, embedded-IPv4, and zone-ID IPv6 hosts', () => {
       const blockedIpv6Urls = [
         'http://[::1]/',
         'http://[::]/',
+        'http://[::127.0.0.1]/',
+        'http://[::7f00:1]/',
         'http://[fe80::1]/',
+        'http://[fec0::1]/',
         'http://[fc00::1]/',
         'http://[fd12:3456:789a::1]/',
         'http://[ff02::1]/',
+        'http://[100::1]/',
+        'http://[2001:db8::1]/',
+        'http://[2001:2::1]/',
+        'http://[2001:0000:4136:e378::1]/',
+        'http://[2002:7f00:0001::1]/',
         'http://[::ffff:127.0.0.1]/',
+        'http://[::ffff:0:127.0.0.1]/',
         'http://[::ffff:169.254.169.254]/',
+        'http://[64:ff9b::127.0.0.1]/',
         'http://[64:ff9b::10.0.0.1]/',
+        'http://[64:ff9b:1::1]/',
+        'http://[fe80::1%25eth0]/',
       ];
 
       for (const blocked of blockedIpv6Urls) {
         expect(() => validatePublicHttpUrl(blocked)).toThrow();
       }
 
+      const blockedDirectIpv6Hosts = [
+        '::127.0.0.1',
+        '::ffff:0:127.0.0.1',
+        '::ffff:127.0.0.1',
+        '2002:7f00:0001::1',
+        '2001:0000:4136:e378::1',
+        'fec0::1',
+        '64:ff9b::127.0.0.1',
+        '64:ff9b:1::1',
+        'fe80::1%25eth0',
+        'fe80::1%eth0',
+        '2606:4700:4700::1111%eth0',
+      ];
+      for (const host of blockedDirectIpv6Hosts) {
+        expect(isSafePublicHostname(host)).toBe(false);
+      }
+
       expect(isSafePublicHostname('2606:4700:4700::1111')).toBe(true);
+      expect(isSafePublicHostname('2002:0808:0808::1')).toBe(true);
     });
 
     it('permits private hosts only when allowPrivate is true', () => {
@@ -165,6 +227,69 @@ describe('@agentlens/core — Security, SSRF & Escaping Utilities', () => {
       await expect(
         safeFetchWithGuards('https://example.com/start', { fetchFn: mockFetch })
       ).rejects.toThrow();
+    });
+
+    it('keeps timeout active through slow response body reads and aborts stalling streams', async () => {
+      let streamCancelled = false;
+      const slowFetch: typeof fetch = async () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('<html>partial'));
+          },
+          pull() {
+            // Never resolves — simulates slowloris/trickle stream after headers arrive
+            return new Promise<void>(() => {});
+          },
+          cancel() {
+            streamCancelled = true;
+          },
+        });
+        return new Response(stream, { status: 200 });
+      };
+
+      const { response } = await safeFetchWithGuards('https://example.com/slow-body', {
+        fetchFn: slowFetch,
+        timeoutMs: 60,
+      });
+
+      await expect(readResponseTextWithLimit(response, 4096)).rejects.toThrow();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(streamCancelled).toBe(true);
+    });
+
+    it('explicitly cancels unread response bodies on redirect hops, maxRedirects, and rejectNonOk', async () => {
+      let cancelledStreams = 0;
+      const makeTrackedResponse = (status: number, headers?: Record<string, string>) => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('unread payload'));
+          },
+          cancel() {
+            cancelledStreams += 1;
+          },
+        });
+        return new Response(stream, { status, headers });
+      };
+
+      const redirectLoopFetch: typeof fetch = async () =>
+        makeTrackedResponse(302, { location: 'https://example.com/hop2' });
+
+      await expect(
+        safeFetchWithGuards('https://example.com/hop1', {
+          fetchFn: redirectLoopFetch,
+          maxRedirects: 1,
+        })
+      ).rejects.toThrow(/maximum redirect/i);
+      expect(cancelledStreams).toBe(2);
+
+      const badStatusFetch: typeof fetch = async () => makeTrackedResponse(503);
+      await expect(
+        safeFetchWithGuards('https://example.com/unavailable', {
+          fetchFn: badStatusFetch,
+          rejectNonOk: true,
+        })
+      ).rejects.toThrow(/HTTP 503/i);
+      expect(cancelledStreams).toBe(3);
     });
   });
 });

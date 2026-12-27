@@ -13,9 +13,10 @@ import zlib from 'node:zlib';
 import {
   auditAndScore,
   isSafePublicHostname,
+  readResponseBytesWithLimit,
   readResponseTextWithLimit,
-  safeFetchWithGuards,
 } from '@agentlens/core';
+import { safeNodeFetchWithGuards } from '@agentlens/core/build';
 import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 import { renderHydratedDom } from './render.js';
 
@@ -199,17 +200,18 @@ function normalizeCandidateTarget(
 
 async function fetchGuardedContent(
   url: string,
-  fetchFn: typeof fetch,
+  fetchFn: typeof fetch | undefined,
   timeoutMs: number,
   accept: string,
   allowPrivate: boolean,
   maxBytes = MAX_SITEMAP_OR_HTML_BYTES,
   isGzipSitemap = false
 ): Promise<{ ok: boolean; status: number; statusText: string; text: string; finalUrl: string }> {
-  const { response, finalUrl } = await safeFetchWithGuards(url, {
+  const { response, finalUrl } = await safeNodeFetchWithGuards(url, {
     fetchFn,
     timeoutMs,
     maxRedirects: 3,
+    maxBytes,
     allowPrivate,
     headers: {
       'User-Agent': DEFAULT_CRAWLER_UA,
@@ -228,10 +230,8 @@ async function fetchGuardedContent(
   }
 
   if (isGzipSitemap) {
-    const buf = Buffer.from(await response.arrayBuffer());
-    if (buf.length > maxBytes) {
-      throw new Error(`Sitemap payload exceeds ${maxBytes} bytes.`);
-    }
+    const bytes = await readResponseBytesWithLimit(response, maxBytes);
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return {
       ok: true,
       status: response.status,
@@ -283,7 +283,7 @@ export async function discoverSitemapUrls(
 ): Promise<SitemapDiscoveryResult> {
   const limit = Math.max(1, options.limit ?? 50);
   const maxDepth = Math.max(0, options.maxDepth ?? 2);
-  const fetchFn = options.fetchFn ?? globalThis.fetch;
+  const fetchFn = options.fetchFn;
   const timeoutMs = options.timeoutMs ?? 15000;
   const allowPrivate = options.allowPrivate ?? false;
 
@@ -425,7 +425,7 @@ export async function crawlSitemapBatch(
 
   const concurrency = Math.max(1, Math.min(20, options.concurrency ?? 5));
   const delayMs = Math.max(0, options.delayMs ?? 100);
-  const fetchFn = options.fetchFn ?? globalThis.fetch;
+  const fetchFn = options.fetchFn;
   const timeoutMs = options.timeoutMs ?? 15000;
   const allowPrivate = options.allowPrivate ?? false;
 
