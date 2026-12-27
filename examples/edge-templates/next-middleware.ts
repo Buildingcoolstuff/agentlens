@@ -3,10 +3,11 @@
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { createAgentLensEdgeMiddleware } from '@agentlens/runtime/edge';
+import { FactsConfigSchema } from '@agentlens/schema';
 import factsConfig from '../garuda-storefront/facts.config.json';
 
 const handleAgentLensEdge = createAgentLensEdgeMiddleware({
-  config: factsConfig,
+  config: FactsConfigSchema.parse(factsConfig),
   negotiateOnAiBot: true,
   negotiateOnAcceptMarkdown: true,
 });
