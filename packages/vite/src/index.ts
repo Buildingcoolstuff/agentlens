@@ -8,9 +8,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, ResolvedConfig, ViteDevServer } from 'vite';
-import type { AgentLensReport } from '@agentlens/schema';
+import type { AgentLensReport, FactsConfig } from '@agentlens/schema';
 import {
   generateJsonLdGraph,
   generateLlmsTxt,
@@ -37,6 +38,12 @@ export interface AgentLensViteOptions extends AgentLensBuildOptions {
   onAuditReport?: (results: Array<{ file: string; report: AgentLensReport; passed: boolean }>) => void;
 }
 
+function buildLlmsFullPayload(config: FactsConfig, timestamp: string): string {
+  const base = generateLlmsTxt(config, timestamp).trimEnd();
+  const graph = generateJsonLdGraph(config, timestamp);
+  return `${base}\n\n## Canonical JSON-LD Graph\n\`\`\`json\n${JSON.stringify(graph, null, 2)}\n\`\`\`\n`;
+}
+
 function collectHtmlFiles(dir: string): string[] {
   const results: string[] = [];
   if (!fs.existsSync(dir)) return results;
@@ -61,6 +68,7 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
   let resolvedOutDir = options.outDir ?? path.join(resolvedRoot, 'dist');
   let isBuildCommand = false;
   let lastBuildResult: AgentLensBuildResult | null = null;
+  let lastConfigError: { code: string; message: string; details: string[] } | null = null;
 
   return {
     name: 'vite-plugin-agentlens',
@@ -84,24 +92,57 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
       const targetPublicDir =
         typeof resolvedPublicDir === 'string' ? resolvedPublicDir : undefined;
 
-      lastBuildResult = validateAndCompileBuild({
-        ...options,
-        cwd: resolvedRoot,
-        publicDir: targetPublicDir ?? resolvedOutDir,
-        emitLlmsTxt: targetPublicDir ? (options.emitLlmsTxt ?? true) : false,
-        emitBrandFacts: targetPublicDir ? (options.emitBrandFacts ?? true) : false,
-        emitComponents: options.emitComponents ?? false,
-      });
+      // In vite build, validate and compile static artifacts to public/ / outDir.
+      // In vite dev (serve), validate in-memory only so dev startup never leaves stale files in public/.
+      if (isBuildCommand) {
+        lastConfigError = null;
+        lastBuildResult = validateAndCompileBuild({
+          ...options,
+          cwd: resolvedRoot,
+          publicDir: targetPublicDir ?? resolvedOutDir,
+          emitLlmsTxt: targetPublicDir ? (options.emitLlmsTxt ?? true) : false,
+          emitBrandFacts: targetPublicDir ? (options.emitBrandFacts ?? true) : false,
+          emitComponents: options.emitComponents ?? false,
+        });
 
-      if (!options.silent) {
-        if (lastBuildResult.status === 'compiled') {
-          this.info(
-            `Compiled ${lastBuildResult.generatedFiles.length} AgentLens GEO artifact(s).`
-          );
-        } else {
+        if (!options.silent) {
+          if (lastBuildResult.status === 'compiled') {
+            this.info(
+              `Compiled ${lastBuildResult.generatedFiles.length} AgentLens GEO artifact(s).`
+            );
+          } else {
+            for (const warn of lastBuildResult.warnings) {
+              this.warn(warn);
+            }
+          }
+        }
+        return;
+      }
+
+      try {
+        lastBuildResult = validateAndCompileBuild({
+          ...options,
+          cwd: resolvedRoot,
+          emitLlmsTxt: false,
+          emitBrandFacts: false,
+          emitComponents: false,
+        });
+        lastConfigError = null;
+        if (!options.silent && lastBuildResult.warnings.length > 0) {
           for (const warn of lastBuildResult.warnings) {
             this.warn(warn);
           }
+        }
+      } catch (err) {
+        lastBuildResult = null;
+        const message = err instanceof Error ? err.message : String(err);
+        lastConfigError = {
+          code: err instanceof AgentLensBuildError ? err.code : 'CONFIG_ERROR',
+          message,
+          details: err instanceof AgentLensBuildError ? err.details : [],
+        };
+        if (!options.silent) {
+          this.warn(`[agentlens/vite] ${message}`);
         }
       }
     },
@@ -113,67 +154,123 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
       );
       server.watcher.add(configFile);
 
-      server.watcher.on('change', (changedPath: string) => {
-        if (path.resolve(changedPath) === configFile) {
-          try {
-            const targetPublicDir =
-              typeof resolvedPublicDir === 'string' ? resolvedPublicDir : undefined;
-            lastBuildResult = validateAndCompileBuild({
-              ...options,
-              cwd: resolvedRoot,
-              publicDir: targetPublicDir ?? resolvedOutDir,
-              emitLlmsTxt: targetPublicDir ? (options.emitLlmsTxt ?? true) : false,
-              emitBrandFacts: targetPublicDir ? (options.emitBrandFacts ?? true) : false,
-            });
-          } catch (err) {
-            // Invalidate cached result on config error so dev middleware does not serve stale facts
-            lastBuildResult = null;
-            server.config.logger.error(
-              err instanceof Error ? err.message : String(err)
-            );
-          }
+      const refreshDevConfig = (): void => {
+        try {
+          lastBuildResult = validateAndCompileBuild({
+            ...options,
+            cwd: resolvedRoot,
+            failOnMissingConfig: true,
+            emitLlmsTxt: false,
+            emitBrandFacts: false,
+            emitComponents: false,
+          });
+          lastConfigError = null;
+        } catch (err) {
+          // Clear cached config so dev middleware immediately surfaces HTTP 500 instead of stale artifacts
+          lastBuildResult = null;
+          const message = err instanceof Error ? err.message : String(err);
+          lastConfigError = {
+            code: err instanceof AgentLensBuildError ? err.code : 'CONFIG_ERROR',
+            message,
+            details: err instanceof AgentLensBuildError ? err.details : [],
+          };
+          server.config.logger.error(`[agentlens/vite] ${message}`);
         }
-      });
+      };
+
+      for (const eventName of ['change', 'add', 'unlink'] as const) {
+        server.watcher.on(eventName, (changedPath: string) => {
+          if (path.resolve(changedPath) === configFile) {
+            refreshDevConfig();
+          }
+        });
+      }
 
       server.middlewares.use(
         (req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) => {
-        const urlPath = req.url?.split('?')[0];
-        if (urlPath === '/llms.txt' && (options.emitLlmsTxt ?? true)) {
-          if (lastBuildResult?.llmsTxtPath && fs.existsSync(lastBuildResult.llmsTxtPath)) {
-            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-            res.end(fs.readFileSync(lastBuildResult.llmsTxtPath, 'utf8'));
+          const urlPath = req.url?.split('?')[0];
+          const wantsLlmsTxt = urlPath === '/llms.txt' && (options.emitLlmsTxt ?? true);
+          const wantsLlmsFullTxt = urlPath === '/llms-full.txt' && (options.emitLlmsTxt ?? true);
+          const wantsBrandFacts =
+            urlPath === '/.well-known/brand-facts.json' && (options.emitBrandFacts ?? true);
+
+          if (!wantsLlmsTxt && !wantsLlmsFullTxt && !wantsBrandFacts) {
+            next();
             return;
           }
-          if (lastBuildResult?.config && resolvedPublicDir === false) {
-            res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-            res.end(generateLlmsTxt(lastBuildResult.config, lastBuildResult.gitTimestamp ?? new Date().toISOString()));
-            return;
-          }
-        }
-        if (urlPath === '/.well-known/brand-facts.json' && (options.emitBrandFacts ?? true)) {
-          if (lastBuildResult?.brandFactsPath && fs.existsSync(lastBuildResult.brandFactsPath)) {
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(fs.readFileSync(lastBuildResult.brandFactsPath, 'utf8'));
-            return;
-          }
-          if (lastBuildResult?.config && resolvedPublicDir === false) {
+
+          // Always re-evaluate facts.config.json live on virtualized AgentLens dev routes
+          // and NEVER call next() so stale files in public/ cannot mask config errors.
+          try {
+            const liveResult = validateAndCompileBuild({
+              ...options,
+              cwd: resolvedRoot,
+              failOnMissingConfig: true,
+              emitLlmsTxt: false,
+              emitBrandFacts: false,
+              emitComponents: false,
+            });
+            lastBuildResult = liveResult;
+            lastConfigError = null;
+
+            const config = liveResult.config!;
+            const timestamp = liveResult.gitTimestamp ?? new Date().toISOString();
+            res.setHeader('Cache-Control', 'no-store');
+
+            if (wantsLlmsTxt) {
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+              res.end(generateLlmsTxt(config, timestamp));
+              return;
+            }
+            if (wantsLlmsFullTxt) {
+              res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+              res.end(buildLlmsFullPayload(config, timestamp));
+              return;
+            }
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.end(
               JSON.stringify(
-                { ...lastBuildResult.config, compiledAt: lastBuildResult.gitTimestamp ?? new Date().toISOString(), jsonLd: generateJsonLdGraph(lastBuildResult.config, lastBuildResult.gitTimestamp ?? new Date().toISOString()) },
+                {
+                  ...config,
+                  compiledAt: timestamp,
+                  jsonLd: generateJsonLdGraph(config, timestamp),
+                },
                 null,
                 2
               )
             );
-            return;
+          } catch (err) {
+            lastBuildResult = null;
+            const message = err instanceof Error ? err.message : String(err);
+            const code = err instanceof AgentLensBuildError ? err.code : 'CONFIG_ERROR';
+            const details = err instanceof AgentLensBuildError ? err.details : [];
+            lastConfigError = { code, message, details };
+
+            res.statusCode = 500;
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify(
+                {
+                  error: `[agentlens/vite] Failed to load or validate facts.config.json: ${message}`,
+                  code,
+                  configPath: configFile,
+                  details,
+                },
+                null,
+                2
+              )
+            );
           }
         }
-        next();
-      });
+      );
     },
 
     closeBundle() {
       if (!isBuildCommand) return;
+
+      // Keep reference used for build state without triggering unused variable lint/TS warnings
+      void lastConfigError;
 
       // Guarantee compiled artifacts exist inside outDir even when publicDir is disabled (without creating public/)
       if (lastBuildResult?.status === 'compiled' && lastBuildResult.config) {
@@ -210,7 +307,7 @@ export function agentlens(options: AgentLensViteOptions = {}): Plugin {
           const html = fs.readFileSync(htmlFile, 'utf8');
           const res = auditHtmlArtifact(
             html,
-            `file://${htmlFile.replace(/\\/g, '/')}`,
+            pathToFileURL(htmlFile).href,
             {
               config: lastBuildResult?.config,
               strictPronounChecks: options.strictPronounChecks ?? true,
