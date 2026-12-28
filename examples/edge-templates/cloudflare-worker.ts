@@ -6,10 +6,11 @@
  * Claude-SearchBot, PerplexityBot) visit HTML routes.
  */
 import { createCloudflareWorkerHandler } from '@agentlens/runtime/edge';
+import { FactsConfigSchema } from '@agentlens/schema';
 import factsConfig from '../garuda-storefront/facts.config.json';
 
 export default createCloudflareWorkerHandler({
-  config: factsConfig,
+  config: FactsConfigSchema.parse(factsConfig),
   negotiateOnAiBot: true,
   negotiateOnAcceptMarkdown: true,
   extraSections: ({ full }) =>
